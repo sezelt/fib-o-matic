@@ -1,0 +1,29 @@
+# OS cruft
+.DS_Store
+._*
+Thumbs.db
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+
+# Python (test reference generator)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node (test suite)
+node_modules/
+npm-debug.log*
+
+# Logs & scratch
+*.log
+*.tmp
+scratch/
+out/
+
+# Locally generated streamfiles (committed references live in tests/ref/)
+*.str
+!tests/ref/*.str
