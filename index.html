@@ -447,7 +447,16 @@ function analyzeStream(st){
     depth.set(pk,(depth.get(pk)||0)+d);
   }
   let deepest=0;for(const v of depth.values())if(v>deepest)deepest=v;
-  return {N,minX,minY,maxX,maxY,total,maxD,deepest,nPass,passOf,uniq:depth.size};
+  // estimate pattern resolution (px): median spacing between consecutive scan points.
+  // Point clouds render at this size — a written "pixel" is really the beam spot/step.
+  let cellPx=1;
+  if(N>10){
+    const m=[];
+    for(let i=1;i<Math.min(1000,N);i++)m.push(Math.hypot(st.X[i]-st.X[i-1],st.Y[i]-st.Y[i-1]));
+    m.sort((a,b)=>a-b);
+    cellPx=Math.max(1,Math.round(m[m.length>>1]));
+  }
+  return {N,minX,minY,maxX,maxY,total,maxD,deepest,nPass,passOf,uniq:depth.size,cellPx};
 }
 
 /* ---- viridis colormap ---- */
@@ -511,6 +520,27 @@ function chamferDT(mask,w,h){
     d[k]=v;}
   for(let i=0;i<w*h;i++)d[i]/=4;
   return d;
+}
+
+/* pyMPSG-style: query depth only at scan points (no dense raster — a few-µm
+   pattern spans ~10⁴ DAC pixels per side, rasterizing that would OOM). */
+function perLayerFromScan(s,scan,qUm,layerSteps){
+  const totals=new Map();let max=0;
+  for(let k=0;k<scan.length;k++){
+    const pk=scan[k];
+    if(totals.has(pk))continue;
+    const um=qUm(...pxToPos(s,(pk/DAC_MAX)|0,pk%DAC_MAX));
+    if(um>0){const st=depthToSteps(s,um);if(st>0){totals.set(pk,st);if(st>max)max=st;}}
+  }
+  if(!totals.size)throw new Error('shape has zero depth everywhere (depth below depth resolution?)');
+  const nL=Math.ceil(max/layerSteps);
+  const perLayer=new Map();
+  for(const [pk,tot] of totals){
+    const arr=new Uint32Array(nL);
+    for(let k=0;k<nL;k++){const rem=tot-k*layerSteps;arr[k]=rem>0?Math.min(rem,layerSteps):0;}
+    perLayer.set(pk,arr);
+  }
+  return {perLayer,nLayers:nL};
 }
 
 /* per-layer arrays from total-step depth map (bitmap modes) */
@@ -636,7 +666,7 @@ function buildSTLDM(s,mesh,dz){
 if(typeof document==='undefined'){
   globalThis.CORE={makeSetup,depthToSteps,stepsToUm,posToPx,pxToPos,makeDM,dmTrim,dmMax,scanSpiral,
     scanSerp,scanCells,generateStream,makeStream,streamTextPart,streamParts,parseStream,analyzeStream,
-    buildShapeDM,perLayerFromDM,SHAPES,parseSTL,stlSlice,buildSTLDM,chamferDT,MAX_ENTRIES};
+    buildShapeDM,perLayerFromScan,perLayerFromDM,SHAPES,parseSTL,stlSlice,buildSTLDM,chamferDT,MAX_ENTRIES};
 }
 </script>
 <script>
@@ -748,13 +778,16 @@ $('g_go').addEventListener('click',()=>{
     if(layerSteps<=0)throw new Error(`layer ${dz}µm below depth resolution (${(stepsToUm(s,1)*1e3).toFixed(1)}nm)`);
     if(layerSteps>s.max_dwelltime)throw new Error(`layer ${dz}µm > max dwell (${stepsToUm(s,s.max_dwelltime).toFixed(2)}µm)`);
     const mode=document.querySelector('#gentabs button.on').dataset.g;
-    let dm,scan=null,perLayer=null,nL=null;
+    let dm=null,scan=null,perLayer=null,nL=null;
     if(mode==='shape'){
+      // pyMPSG-style: depth queried at scan points only — no dense raster
       const p=[+$('s_v1').value,+$('s_v2').value,+$('s_v3').value,+$('s_v4').value];
-      const r=buildShapeDM(s,$('s_type').value,p);dm=r.dm;
+      const S=SHAPES[$('s_type').value],R=S.extent(p);
       scan=$('g_scan').value==='spiral'
-        ?scanSpiral(s,0,0,r.extentR,$('g_io').checked)
-        :scanSerp(s,0,0,2*r.extentR,2*r.extentR);
+        ?scanSpiral(s,0,0,R,$('g_io').checked)
+        :scanSerp(s,0,0,2*R,2*R);
+      const pl=perLayerFromScan(s,scan,(x,y)=>S.q(p,x,y),layerSteps);
+      perLayer=pl.perLayer;nL=pl.nLayers;
     }else if(mode==='text'){
       const r=buildTextDM(s);dm=r.dm;
     }else if(mode==='image'){
@@ -857,20 +890,23 @@ function sy(row,h){return view.oy+(row+0.5-h/2)*view.zoom;}
 function computeGrid(mode,k){
   if(!stream||!analysis)return;
   const {minX,minY,maxX,maxY}=analysis;
-  const w=maxX-minX+1,h=maxY-minY+1,pass=analysis.passOf;
-  if(w*h>DENSE_CAP){
-    grid={sparse:true,w,h,minX,minY,maxX,maxY,mode,k};
-    draw();return;
-  }
-  const v=new Float64Array(w*h);
-  const N=stream.D.length;
+  const w=maxX-minX+1,h=maxY-minY+1,pass=analysis.passOf,N=stream.D.length;
+  const dense=w*h<=DENSE_CAP;
+  const v=dense?new Float64Array(w*h):null;
+  const pts=dense?null:new Map();       // pk -> accumulated value (point-cloud view)
+  let mx=1;
   for(let i=0;i<N;i++){
     if(mode==='pass'&&pass[i]!==k)continue;
     if(mode==='upto'&&pass[i]>k)continue;
-    v[(stream.Y[i]-minY)*w+(stream.X[i]-minX)]+=stream.D[i];
+    if(dense){
+      const idx=(stream.Y[i]-minY)*w+(stream.X[i]-minX);
+      const nv=v[idx]+stream.D[i];v[idx]=nv;if(nv>mx)mx=nv;
+    }else{
+      const pk=stream.X[i]*DAC_MAX+stream.Y[i];
+      const nv=(pts.get(pk)||0)+stream.D[i];pts.set(pk,nv);if(nv>mx)mx=nv;
+    }
   }
-  let mx=0,mn=Infinity;for(const q of v){if(q>mx)mx=q;if(q<mn)mn=q;}
-  grid={sparse:false,v,w,h,minX,minY,max:mx||1,unit:1,mode,k};
+  grid={sparse:!dense,v,pts,w,h,minX,minY,max:mx,cellPx:analysis.cellPx||1,mode,k};
   draw();renderProfile();
 }
 function draw(){
@@ -884,21 +920,17 @@ function draw(){
     g2.strokeStyle='rgba(55,182,255,.22)';g2.setLineDash([5,5]);
     g2.strokeRect(x0,y0,x1-x0,y1-y0);g2.setLineDash([]);
   }
-  const pass=analysis.passOf;
   if(grid.sparse){
-    const cap=3e5;let c=0,mx=1;
-    for(let i=0;i<stream.D.length;i++)if(stream.D[i]>mx)mx=stream.D[i];
-    g2.globalAlpha=0.85;
-    for(let i=0;i<stream.D.length&&c<cap;i++){
-      if(grid.mode==='pass'&&pass[i]!==grid.k)continue;
-      if(grid.mode==='upto'&&pass[i]>grid.k)continue;
-      const col=cmap(stream.D[i]/mx);
+    // point-cloud view: one rectangle per written pixel/cell (huge coordinate spans)
+    const mx=grid.max,sz=Math.max(1,grid.cellPx*z);
+    const cap=8e5;let c=0;
+    for(const [pk,val] of grid.pts){
+      if(c++>=cap)break;
+      const col=cmap(val/mx);
       g2.fillStyle=`rgb(${col[0]|0},${col[1]|0},${col[2]|0})`;
-      g2.fillRect(sx(stream.X[i]-minX,w),sy(stream.Y[i]-minY,h),Math.max(1,z),Math.max(1,z));
-      c++;
+      g2.fillRect(sx(((pk/DAC_MAX)|0)-minX,w),sy((pk%DAC_MAX)-minY,h),sz,sz);
     }
-    g2.globalAlpha=1;
-    $('readout').textContent=`sparse view (${stream.D.length.toLocaleString()} instr > dense cap) — colored per instruction${stream.D.length>cap?', first ${cap} shown':''}`;
+    if(c>=cap)g2.fillStyle='#ffc555',g2.fillText(`point view capped at ${cap.toExponential(0)} pixels`,14,20);
   }else{
     g2.imageSmoothingEnabled=false;
     if(!draw._oc||draw._w!==w||draw._h!==h){draw._oc=document.createElement('canvas');
@@ -1017,10 +1049,12 @@ cv.addEventListener('mousemove',e=>{
   hover={gx,gy};
   const s=machine,[xU,yU]=pxToPos(s,gx,gy);
   let v='';
-  if(!grid.sparse&&gx>=grid.minX&&gy>=grid.minY&&gx<grid.minX+grid.w&&gy<grid.minY+grid.h){
-    const val=grid.v[(gy-grid.minY)*grid.w+(gx-grid.minX)];
-    v=`  |  ${grid.mode==='pass'?'slice dwell':'depth'}: ${val} steps = ${stepsToUm(s,val).toFixed(4)} µm`;
+  let val=0;
+  if(grid.sparse){val=grid.pts.get(gx*DAC_MAX+gy)||0;}
+  else if(gx>=grid.minX&&gy>=grid.minY&&gx<grid.minX+grid.w&&gy<grid.minY+grid.h){
+    val=grid.v[(gy-grid.minY)*grid.w+(gx-grid.minX)];
   }
+  if(val>0)v=`  |  ${grid.mode==='pass'?'slice dwell':'depth'}: ${val} steps = ${stepsToUm(s,val).toFixed(4)} µm`;
   $('readout').textContent=`px (${gx}, ${gy}) = (${xU.toFixed(2)}, ${yU.toFixed(2)}) µm${v}`;
   draw();renderProfile();
 });
