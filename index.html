@@ -744,7 +744,11 @@ async function loadImageFile(f){
   try{
     const url=URL.createObjectURL(f);
     const im=new Image();
-    await new Promise((res,rej)=>{im.onload=res;im.onerror=()=>rej(new Error('could not decode image'));});
+    await new Promise((res,rej)=>{
+      im.onload=res;im.onerror=()=>rej(new Error('could not decode image'));
+      im.src=url;                       // <- without this the load never starts
+      setTimeout(()=>rej(new Error('image load timed out')),8000);
+    });
     URL.revokeObjectURL(url);
     imgSrc=im;imgInv=false;$('i_inv').textContent='Invert';
     $('i_info').textContent=`${f.name} — ${im.naturalWidth}×${im.naturalHeight}px`;
