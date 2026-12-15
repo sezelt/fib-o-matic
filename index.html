@@ -43,7 +43,7 @@ button.sec:hover{border-color:var(--ac)}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
 #bar{border-top:1px solid var(--ln);background:var(--bg2);padding:8px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 #bar .grp{display:flex;gap:6px;align-items:center}
-#readout{font-family:var(--mono);font-size:11px;color:var(--tx2);position:absolute;left:10px;bottom:8px;pointer-events:none;
+#readout{font-family:var(--mono);font-size:11px;color:var(--tx2);position:absolute;left:10px;top:8px;pointer-events:none;
  background:rgba(10,14,18,.75);padding:4px 8px;border-radius:4px;white-space:pre}
 #slicectl{display:flex;align-items:center;gap:8px}
 #slicectl input[type=range]{width:180px}
@@ -56,13 +56,14 @@ button.sec:hover{border-color:var(--ac)}
 img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border-radius:4px;background:#000;margin-top:6px}
 .drop{outline:2px dashed var(--ac);outline-offset:-6px}
 .fileinfo{font-size:11px;color:var(--tx2);margin-top:4px}
+.fileinfo a{color:var(--ac)}
 .k{color:var(--ac2)}
 </style>
 </head>
 <body>
 <div id="app">
 <div id="side">
-  <h1>FIB-o-matic <small>FEI dual-beam .str studio · pyMPSG-compatible</small></h1>
+  <h1>FIB-o-matic <small>FEI dual-beam .str studio</small></h1>
   <div class="tabs" id="maintabs">
     <button data-tab="gen" class="on">Generate</button>
     <button data-tab="view">View / Import</button>
@@ -72,21 +73,21 @@ img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border
   <fieldset>
     <legend>Machine &amp; material (Setup)</legend>
     <div class="row">
-      <div><label>Beam current I<sub>B</sub> [nA]</label><input type="number" step="any" id="m_IB" value="9.4"></div>
-      <div><label>Milling rate µ [µm³/(nA·µs)]</label><input type="number" step="any" id="m_mu" value="7.5e-6"></div>
+      <div><label title="Ion/electron beam current in nA — milling (or deposition) speed scales with it. pyMPSG example value: 9.4 nA.">Beam current I<sub>B</sub> [nA]</label><input type="number" step="any" id="m_IB" value="9.4"></div>
+      <div><label title="Material removal (EBID: growth) rate in µm³ per nA·µs. pyMPSG example: 7.5e-6. Includes pyMPSG's empirical factor-of-2 calibration.">Milling rate µ [µm³/(nA·µs)]</label><input type="number" step="any" id="m_mu" value="7.5e-6"></div>
     </div>
     <div class="row">
-      <div><label>Step size ds [µm]</label><input type="number" step="any" id="m_ds" value="0.1"></div>
-      <div><label>Zoom</label><input type="number" step="any" id="m_zoom" value="3500"></div>
+      <div><label title="Beam step size, ≈ beam diameter. Sets scan density and the depth written per pixel (pyMPSG's spiral lays two interleaved handings at √2·ds to fill gaps).">Step size ds [µm]</label><input type="number" step="any" id="m_ds" value="0.1"></div>
+      <div><label title="Magnification of the write field. Field width = pixel translation factor ÷ zoom in µm (207200 ÷ 3500 ≈ 59 µm).">Zoom</label><input type="number" step="any" id="m_zoom" value="3500"></div>
     </div>
     <div class="row">
-      <div><label>Pixel translation factor</label><input type="number" step="any" id="m_tf" value="207200"></div>
-      <div><label>DAC bits</label><input type="number" step="1" id="m_bits" value="16"></div>
+      <div><label title="Machine-specific constant: write-field width [µm] = factor ÷ zoom. pyMPSG uses 207200 (127750 also seen). Calibrate by writing/measuring a known pattern at a known zoom.">Pixel translation factor</label><input type="number" step="any" id="m_tf" value="207200"></div>
+      <div><label title="Deflection DAC resolution: the write field spans 2^bits × 2^bits pixels (16 bit → 65536²). pyMPSG is only tested at 16.">DAC bits</label><input type="number" step="1" id="m_bits" value="16"></div>
     </div>
     <div class="row">
-      <div><label>Dwell time resolution [ns]</label>
+      <div><label title="Time per dwell step. Smaller = finer depth granularity per instruction. Values ≠100 ns are written into the file header ("s16,50ns") together with repetitions.">Dwell time resolution [ns]</label>
         <select id="m_tr"><option>50</option><option selected>100</option><option>200</option><option>400</option></select></div>
-      <div><label>Preset</label>
+      <div><label title="Typical (µ, I_B, ds) combinations — sanity starting points, not calibrated constants.">Preset</label>
         <select id="m_pre">
           <option value="">—</option>
           <option value="fibPt">FIB mill Pt/PtC (Ga+)</option>
@@ -131,16 +132,16 @@ img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border
         <select id="t_style"><option value="">reg</option><option value="b">bold</option><option value="i">italic</option><option value="bi">bold it</option></select></div>
     </div>
     <div class="row">
-      <div><label>Glyph height [µm]</label><input type="number" step="any" id="t_h" value="10"></div>
-      <div><label>Grid size [µm/px]</label><input type="number" step="any" id="t_px" value="0.05"></div>
+      <div><label title="Physical height of the text capitals in µm.">Glyph height [µm]</label><input type="number" step="any" id="t_h" value="10"></div>
+      <div><label title="One pattern pixel of the text raster, in µm. Must be ≥ the DAC pixel size at the current zoom, otherwise it is clamped.">Grid size [µm/px]</label><input type="number" step="any" id="t_px" value="0.05"></div>
     </div>
     <div class="row">
       <div><label>Mode</label><select id="t_mode"><option value="2d">2D (uniform depth)</option><option value="25d">2.5D (bevel relief)</option></select></div>
-      <div><label>Edge threshold [0–255]</label><input type="number" step="1" id="t_thr" value="128" min="1" max="255"></div>
+      <div><label title="Alpha cut-off (0–255) used to turn anti-aliased glyphs into the binary mill/keep mask.">Edge threshold [0–255]</label><input type="number" step="1" id="t_thr" value="128" min="1" max="255"></div>
     </div>
     <div class="row">
-      <div><label>Depth / min [µm]</label><input type="number" step="any" id="t_d1" value="0.5"></div>
-      <div><label>Max depth (2.5D) [µm]</label><input type="number" step="any" id="t_d2" value="0.5"></div>
+      <div><label title="Uniform milling depth in 2D mode, or the depth of the zero-level (black) end in 2.5D mode.">Depth / min [µm]</label><input type="number" step="any" id="t_d1" value="0.5"></div>
+      <div><label title="Milling depth at full (clipped) intensity in 2.5D height-map mode.">Max depth (2.5D) [µm]</label><input type="number" step="any" id="t_d2" value="0.5"></div>
     </div>
     <label class="chk"><input type="checkbox" id="t_inv">Invert (mill around the letters)</label>
     <img id="t_thumb" class="thumb" style="display:none"></img>
@@ -149,7 +150,7 @@ img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border
   <fieldset id="g-image" style="display:none">
     <legend>Image → 2D / 2.5D height map</legend>
     <input type="file" id="i_file" accept="image/*">
-    <label>Grid resolution (long side)</label>
+    <label title="Number of pattern pixels along the image's long side — downsamples the image before conversion.">Grid resolution (long side)</label>
     <select id="i_res"><option>64</option><option>128</option><option selected>256</option><option>512</option><option>1024</option></select>
     <label>Clip low: <span class="k" id="i_loV">0</span><span style="float:right">clip high: <span class="k" id="i_hiV">255</span></span></label>
     <input type="range" id="i_lo" min="0" max="255" value="0">
@@ -162,11 +163,11 @@ img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border
     <div class="fileinfo" id="i_info"></div>
     <div class="row">
       <div><label>Mode</label><select id="i_mode"><option value="2d">2D binary (milled where bright)</option><option value="25d">2.5D height map</option></select></div>
-      <div><label>Feature size [µm]</label><input type="number" step="any" id="i_size" value="20"></div>
+      <div><label title="Physical width of the image's long side in µm. Pixel size = feature size ÷ grid resolution.">Feature size [µm]</label><input type="number" step="any" id="i_size" value="20"></div>
     </div>
     <div class="row">
-      <div><label>Depth / min [µm]</label><input type="number" step="any" id="i_d1" value="0.5"></div>
-      <div><label>Max depth (2.5D) [µm]</label><input type="number" step="any" id="i_d2" value="2"></div>
+      <div><label title="Uniform milling depth in 2D mode, or the depth of the zero-level (black) end in 2.5D mode.">Depth / min [µm]</label><input type="number" step="any" id="i_d1" value="0.5"></div>
+      <div><label title="Milling depth at full (clipped) intensity in 2.5D height-map mode.">Max depth (2.5D) [µm]</label><input type="number" step="any" id="i_d2" value="2"></div>
     </div>
   </fieldset>
 
@@ -174,7 +175,7 @@ img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border
     <legend>3D object (.stl) → 2.5D slice stack</legend>
     <input type="file" id="o_file" accept=".stl">
     <div class="row">
-      <div><label>Model scale preset</label>
+      <div><label title="Sets the scale factor below: 1 model unit = X µm. CAD STL exports are very often in mm (×1000).">Model scale preset</label>
         <select id="o_units">
           <option value="1" selected>µm (1:1)</option>
           <option value="1000">mm → µm (×1000)</option>
@@ -183,7 +184,7 @@ img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border
           <option value="25400">inch → µm</option>
           <option value="custom">custom…</option>
         </select></div>
-      <div><label>Scale factor → µm</label><input type="number" step="any" id="o_scale" value="1"></div>
+      <div><label title="Arbitrary multiplier applied to model coordinates to convert them to µm — the dimension line below shows the resulting physical size.">Scale factor → µm</label><input type="number" step="any" id="o_scale" value="1"></div>
     </div>
     <div class="hint">The mesh is sliced horizontally into layers and emitted as one pass per slice. Overhangs flatten:
       every solid slab along the beam axis in a column gets milled.</div>
@@ -194,11 +195,11 @@ img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border
   <fieldset>
     <legend>Write strategy</legend>
     <div class="row">
-      <div><label>Layer thickness [µm]</label><input type="number" step="any" id="g_dz" value="0.05"></div>
-      <div><label>Scan pattern (shapes)</label>
+      <div><label title="Planing depth per pass (pyMPSG "layer_thickness"): each pass writes min(remaining depth, layer) at every point, repeated until the target depth is reached.">Layer thickness [µm]</label><input type="number" step="any" id="g_dz" value="0.05"></div>
+      <div><label title="Spiral = pyMPSG default (two interleaved spiral handings, spacing √2·ds). Serpentine = back-and-forth raster. Bitmap inputs always scan cell-by-cell.">Scan pattern (shapes)</label>
         <select id="g_scan"><option value="spiral">Spiral (2 handings — pyMPSG default)</option><option value="serp">Serpentine raster</option></select></div>
     </div>
-    <label class="chk"><input type="checkbox" id="g_io" checked>Spiral inside-out</label>
+    <label class="chk"><input type="checkbox" title="Start at the center and spiral outward (pyMPSG default), vs. outside-in." id="g_io" checked>Spiral inside-out</label>
     <button class="act" id="g_go">Generate streamfile</button>
     <div class="err" id="g_err"></div>
   </fieldset>
@@ -213,6 +214,10 @@ img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border
     </fieldset>
     <div id="statsbox" style="display:none"></div>
   </div>
+  <div class="fileinfo" style="padding:10px 14px 14px;border-top:1px solid var(--ln);margin-top:auto">
+    Based on <a href="https://github.com/Aypac/pyMPSG" target="_blank">pyMPSG</a>
+    (Python Micro Pattern Stream Generator) by René Vollmer — licensed under the
+    <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank">Apache License 2.0</a>.</div>
 </div>
 
 <div id="main">
@@ -229,8 +234,8 @@ img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border
     </div>
     <div class="grp" id="animctl" style="display:none">
       <button class="sec" id="a_play" title="animate the beam path through the instruction sequence">▶ beam path</button>
-      <span style="color:var(--tx2)">speed</span><input type="range" id="a_speed" min="0" max="100" value="60" style="width:80px;accent-color:var(--ac2)">
-      <span style="color:var(--tx2)">trail</span><input type="range" id="a_trail" min="0" max="100" value="67" style="width:64px;accent-color:var(--ac2)">
+      <span style="color:var(--tx2)">speed</span><input type="range" id="a_speed" title="Animation speed: instructions drawn per second (log scale)" min="0" max="100" value="60" style="width:80px;accent-color:var(--ac2)">
+      <span style="color:var(--tx2)">trail</span><input type="range" id="a_trail" title="Length of the visible beam trail (number of instructions)" min="0" max="100" value="67" style="width:64px;accent-color:var(--ac2)">
       <input type="range" id="a_scrub" min="0" max="0" value="0" style="width:160px;accent-color:var(--ac2)">
       <span id="a_info" style="font-family:var(--mono);font-size:11px;min-width:150px;color:var(--ac2)"></span>
     </div>
@@ -697,7 +702,7 @@ if(typeof document==='undefined'){
 /* ===================================================================== */
 const $=id=>document.getElementById(id);
 const FONTS=['Arial','Arial Black','Verdana','Trebuchet MS','Tahoma','Georgia','Times New Roman',
-             'Courier New','Impact','Menlo','cursive','fantasy'];
+             'Courier New','Impact','Menlo','Comic Sans MS','Chalkboard SE','cursive','fantasy'];
 $('t_font').innerHTML=FONTS.map(f=>`<option${f==='Arial'?' selected':''}>${f}</option>`).join('');
 
 let machine=makeSetup(readMachine());
@@ -1018,7 +1023,7 @@ function draw(){
       g2.fillStyle=`rgb(${col[0]|0},${col[1]|0},${col[2]|0})`;
       g2.fillRect(sx(((pk/DAC_MAX)|0)-minX,w)-sz/2,sy((pk%DAC_MAX)-minY,h)-sz/2,sz,sz);
     }
-    if(c>=cap)g2.fillStyle='#ffc555',g2.fillText(`point view capped at ${cap.toExponential(0)} pixels`,14,20);
+    if(c>=cap)g2.fillStyle='#ffc555',g2.fillText(`point view capped at ${cap.toExponential(0)} pixels`,14,cv.height-40);
   }else{
     g2.imageSmoothingEnabled=false;
     if(!draw._oc||draw._w!==w||draw._h!==h){draw._oc=document.createElement('canvas');
