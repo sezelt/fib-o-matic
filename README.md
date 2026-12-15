@@ -12,7 +12,10 @@ Stream Generator by René Vollmer, licensed under the
 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The generation
 core here is a from-scratch JavaScript port of pyMPSG's model and produces
 **byte-identical output** to pyMPSG for the reference cases (see *Tests*), including
-pyMPSG's own quirks.
+pyMPSG's own quirks. No pyMPSG source code is included, but since this app is
+derivative in spirit, the full Apache 2.0 license text is bundled in
+`LICENSE-APACHE-2.0.txt`, and an attribution notice is embedded at the top of
+`index.html` (it travels with the single file).
 
 ## Features
 
