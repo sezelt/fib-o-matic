@@ -89,6 +89,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   const err=els['g_err'].textContent||'';
   ok(err==='', `generate succeeds (g_err="${err}")`);
   ok(els['v_dl'].style.display==='' , 'download button shown after generate');
+  const nmImg=vm.runInContext('stream.name',ctxObj);
+  ok(nmImg==='x',`image stream name from file (got "${nmImg}", want "x")`);
 
   // 3. drop an image file onto the window
   els['i_info'].textContent='';
@@ -103,5 +105,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   els['g_go'].dispatch('click');
   await sleep(50);
   ok((els['g_err'].textContent||'')==='','shape generate works');
+  const nmShape=vm.runInContext('stream.name',ctxObj);
+  ok(nmShape==='circle_5_1',`shape stream name from type+params (got "${nmShape}", want "circle_5_1")`);
   process.exit(fails?1:0);
 })();

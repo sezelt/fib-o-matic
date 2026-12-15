@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>FIB-o-matic — FEI streamfile studio</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M15 41 L7 29 Q8 44 18 47 Z' fill='%23f7b73a'/%3E%3Cellipse cx='33' cy='43' rx='19' ry='10' fill='%23ffc555'/%3E%3Ccircle cx='44' cy='27' r='9.5' fill='%23ffc555'/%3E%3Cpolygon points='52,25 61,28 52,31' fill='%23ff8f3d'/%3E%3Ccircle cx='46' cy='25' r='1.7' fill='%23202830'/%3E%3Cpolygon points='19,5 27,5 38,34 33,36' fill='%2337b6ff' opacity='.85'/%3E%3Ccircle cx='35' cy='35' r='3' fill='%23eafcff'/%3E%3Ccircle cx='43' cy='29' r='1.3' fill='%23ffe9a8'/%3E%3Ccircle cx='46' cy='23' r='1' fill='%23ffe9a8'/%3E%3Ccircle cx='27' cy='27' r='1.1' fill='%23ffe9a8'/%3E%3Crect x='17' y='0' width='12' height='5' rx='1.5' fill='%2363788a'/%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#101418; --bg2:#171d23; --bg3:#1e262e; --ln:#2b3742;
@@ -16,8 +17,12 @@ body{background:var(--bg);color:var(--tx);font:13px/1.45 -apple-system,'Segoe UI
 #app{display:flex;height:100%}
 #side{width:400px;min-width:400px;display:flex;flex-direction:column;border-right:1px solid var(--ln);background:var(--bg2);overflow-y:auto}
 #main{flex:1;display:flex;flex-direction:column;min-width:0}
-h1{font-size:15px;margin:0;padding:12px 14px;border-bottom:1px solid var(--ln);display:flex;gap:8px;align-items:baseline}
+h1{font-size:15px;margin:0;padding:10px 14px;border-bottom:1px solid var(--ln);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 h1 small{color:var(--tx2);font-weight:400;font-size:11px}
+h1 .logo{flex:0 0 auto}
+h1 .byline{width:100%;font-size:11px;font-weight:400;color:var(--tx2)}
+h1 .byline a{color:var(--ac);text-decoration:none}
+h1 .byline a:hover{text-decoration:underline}
 .tabs{display:flex;border-bottom:1px solid var(--ln)}
 .tabs button{flex:1;background:none;border:none;color:var(--tx2);padding:9px 4px;font:inherit;cursor:pointer;border-bottom:2px solid transparent}
 .tabs button.on{color:var(--ac);border-bottom-color:var(--ac)}
@@ -63,7 +68,23 @@ img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border
 <body>
 <div id="app">
 <div id="side">
-  <h1>FIB-o-matic <small>FEI dual-beam .str studio</small></h1>
+  <h1>
+    <svg class="logo" width="30" height="30" viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M15 41 L7 29 Q8 44 18 47 Z" fill="#f7b73a"/>
+      <ellipse cx="33" cy="43" rx="19" ry="10" fill="#ffc555"/>
+      <circle cx="44" cy="27" r="9.5" fill="#ffc555"/>
+      <polygon points="52,25 61,28 52,31" fill="#ff8f3d"/>
+      <circle cx="46" cy="25" r="1.7" fill="#202830"/>
+      <polygon points="19,5 27,5 38,34 33,36" fill="#37b6ff" opacity=".85"/>
+      <circle cx="35" cy="35" r="3" fill="#eafcff"/>
+      <circle cx="43" cy="29" r="1.3" fill="#ffe9a8"/>
+      <circle cx="46" cy="23" r="1" fill="#ffe9a8"/>
+      <circle cx="27" cy="27" r="1.1" fill="#ffe9a8"/>
+      <rect x="17" y="0" width="12" height="5" rx="1.5" fill="#63788a"/>
+    </svg>
+    <span>FIB-o-matic <small>FEI dual-beam .str studio</small></span>
+    <span class="byline">Made by <a href="https://sezeltmann.com" target="_blank">Steve Zeltmann</a></span>
+  </h1>
   <div class="tabs" id="maintabs">
     <button data-tab="gen" class="on">Generate</button>
     <button data-tab="view">View / Import</button>
@@ -744,7 +765,7 @@ function shapeLabels(){
 $('s_type').addEventListener('change',shapeLabels);shapeLabels();
 
 /* ---------- image panel ---------- */
-let imgSrc=null,imgInv=false;
+let imgSrc=null,imgInv=false,imgName='';
 async function loadImageFile(f){
   try{
     const url=URL.createObjectURL(f);
@@ -755,14 +776,14 @@ async function loadImageFile(f){
       setTimeout(()=>rej(new Error('image load timed out')),8000);
     });
     URL.revokeObjectURL(url);
-    imgSrc=im;imgInv=false;$('i_inv').textContent='Invert';
+    imgSrc=im;imgName=f.name;imgInv=false;$('i_inv').textContent='Invert';
     $('i_info').textContent=`${f.name} — ${im.naturalWidth}×${im.naturalHeight}px`;
     imgThumb();
     document.querySelector('#maintabs button[data-tab=gen]').click();
     document.querySelector('#gentabs button[data-g=image]').click();
     $('g_err').textContent='';
   }catch(e){
-    imgSrc=null;
+    imgSrc=null;imgName='';
     $('i_info').innerHTML=`<span style="color:var(--er)">⚠ ${e.message}: ${f.name}</span><br>
       The browser cannot decode this format (HEIC/TIFF/PSD?) — convert it to PNG/JPEG, e.g.:
       <code>sips -s format png "${f.name}" --out "${f.name.replace(/\.\w+$/,'')}.png"</code>`;
@@ -808,7 +829,7 @@ function imgThumb(){$('i_loV').textContent=$('i_lo').value;$('i_hiV').textConten
   $('i_thumb').src=c.toDataURL();$('i_thumb').style.display='';}
 
 /* ---------- STL panel ---------- */
-let mesh=null;
+let mesh=null,stlName='';
 const stlFactor=()=>{const v=+($('o_scale').value);return v>0?v:1;};
 const fmtUm=v=>v>=100?v.toFixed(0):v>=1?v.toFixed(2):v>=0.001?v.toFixed(3):v.toExponential(1);
 function updateODims(){
@@ -831,15 +852,26 @@ $('o_units').addEventListener('change',()=>{
 $('o_scale').addEventListener('input',updateODims);
 $('g_dz').addEventListener('input',updateODims);
 async function loadMesh(f){
-  try{mesh=parseSTL(await f.arrayBuffer());
+  try{mesh=parseSTL(await f.arrayBuffer());stlName=f.name;
     $('o_info').textContent=`${f.name}: ${mesh.n} triangles · raw bbox ${(mesh.xmax-mesh.xmin).toPrecision(4)} × ${(mesh.ymax-mesh.ymin).toPrecision(4)} × ${(mesh.zmax-mesh.zmin).toPrecision(4)} units`;
     updateODims();
-  }catch(err){mesh=null;$('o_dims').textContent='';$('o_info').textContent='⚠ '+err.message;}
+  }catch(err){mesh=null;stlName='';$('o_dims').textContent='';$('o_info').textContent='⚠ '+err.message;}
 }
 $('o_file').addEventListener('change',e=>{const f=e.target.files[0];if(f)loadMesh(f);});
 
 /* ---------- generate ---------- */
 let stream=null,analysis=null;
+const baseName=n=>(n||'').replace(/\.[^.]+$/,'');
+const safeName=n=>{const t=(n||'').normalize('NFKD').replace(/[^\p{L}\p{N}._-]+/gu,'_').replace(/^[_.-]+|[_.-]+$/g,'').slice(0,48);return t||'stream';};
+function genFileName(mode){
+  if(mode==='shape'){
+    const vs=[$('s_v1'),$('s_v2'),$('s_v3'),$('s_v4')].map(e=>e.value).filter(v=>v!==''&&+v!==0);
+    return $('s_type').value+'_'+vs.join('_');
+  }
+  if(mode==='text')return $('t_str').value.trim().split('\n')[0];
+  if(mode==='image')return baseName(imgName);
+  return baseName(stlName);
+}
 $('g_go').addEventListener('click',()=>{
   $('g_err').textContent='';
   try{
@@ -873,7 +905,7 @@ $('g_go').addEventListener('click',()=>{
     if(!scan)scan=scanCells(s,dm);
     const gen=generateStream(s,dm,scan,layerSteps,perLayer,nL);
     if(gen.D.length===0)throw new Error('0 instructions — every depth below depth resolution');
-    stream=makeStream('stream',s,gen);
+    stream=makeStream(safeName(genFileName(mode)),s,gen);
     analysis=analyzeStream(stream);
     showStream(stream);
     $('v_dl').style.display='';
