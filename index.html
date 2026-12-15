@@ -1066,6 +1066,7 @@ function computeGrid(mode,k){
       pairs.sort((q,r)=>q[0]-r[0]);
       for(let i=0,q=0;i<a.length;i+=2,q++){a[i]=pairs[q][0];a[i+1]=pairs[q][1];}
     }
+    grid.rows=[...grid.rowPts.keys()].sort((a,b)=>a-b);   // occupied rows, for snapping
   }
   draw();renderProfile();
 }
@@ -1187,15 +1188,31 @@ function drawBeam(){
     -Math.PI/2+2*Math.PI*stream.D[i]/analysis.maxD);g2.stroke();
   $('a_info').textContent=`instr ${i.toLocaleString()}/${N.toLocaleString()} · slice ${pass[i]+1}/${analysis.nPass} · dwell ${stream.D[i]} steps`;
 }
+function nearestRow(y){                       // snap to nearest row that has written pixels
+  if(!grid||!grid.rows||!grid.rows.length)return null;
+  const a=grid.rows;let lo=0,hi=a.length-1;
+  while(lo<hi){const mid=(lo+hi)>>1;if(a[mid]<y)lo=mid+1;else hi=mid;}
+  let best=a[lo];if(lo>0&&Math.abs(a[lo-1]-y)<Math.abs(best-y))best=a[lo-1];
+  if(Math.abs(best-y)>8*(grid.cellPx||1))return null;    // too far from any pattern row
+  return best;
+}
+function nearestInRow(a,x){                  // flat [x,v,...] sorted by x -> nearest pair index
+  let lo=0,hi=a.length/2-1;
+  while(lo<hi){const mid=(lo+hi)>>1;if(a[mid*2]<x)lo=mid+1;else hi=mid;}
+  let b=lo*2;if(lo>0&&Math.abs(a[(lo-1)*2]-x)<Math.abs(a[b]-x))b=(lo-1)*2;
+  return b;
+}
 function renderProfile(){
   const pc=$('profcv'),pg=pc.getContext('2d'),W=pc.width,H=pc.height;
   pg.fillStyle='#0b0e11';pg.fillRect(0,0,W,H);
   if(!grid)return;
-  const yStream=hover?hover.gy:grid.minY+(grid.h>>1);
+  let yStream=hover?hover.gy:grid.minY+(grid.h>>1);
   const bins=new Float64Array(W);
-  let empty=false;
+  let empty=false,snapped=false;
   if(grid.sparse){
-    const a=grid.rowPts&&grid.rowPts.get(yStream);
+    const row=nearestRow(yStream);
+    if(row!==null){if(row!==yStream)snapped=true;yStream=row;}else empty=true;
+    const a=(!empty&&grid.rowPts&&grid.rowPts.get(yStream));
     if(!a)empty=true;
     else for(let i=0;i<a.length;i+=2){
       const t=(a[i]-grid.minX)/Math.max(1,grid.w-1);
@@ -1217,9 +1234,9 @@ function renderProfile(){
   }
   pg.strokeStyle=empty?'#3a4550':'#37b6ff';pg.stroke();
   if(empty){pg.fillStyle='#5c6b78';pg.font='9px monospace';
-    pg.fillText(`no pattern pixels on row y=${yStream}`,4,26);}
+    pg.fillText('no pattern pixels near this row',4,26);}
   pg.fillStyle='#8fa1b0';pg.font='9px monospace';
-  pg.fillText(`depth profile — row y=${yStream}${hover?' (cursor)':' (center)'}`,4,10);
+  pg.fillText(`depth profile — row y=${yStream}${snapped?' (nearest)':''}${hover?' · cursor':' · center'}`,4,10);
 }
 cv.addEventListener('mousemove',e=>{
   const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
@@ -1232,7 +1249,16 @@ cv.addEventListener('mousemove',e=>{
   const s=machine,[xU,yU]=pxToPos(s,gx,gy);
   let v='';
   let val=0;
-  if(grid.sparse){val=grid.pts.get(gx*DAC_MAX+gy)||0;}
+  if(grid.sparse){
+    val=grid.pts.get(gx*DAC_MAX+gy)||0;
+    if(!val){                              // snap to nearest written pixel in nearest row
+      const row=nearestRow(gy);
+      if(row!==null){
+        const a=grid.rowPts.get(row);
+        if(a){const bi=nearestInRow(a,gx);if(Math.abs(a[bi]-gx)<=4*(grid.cellPx||1))val=a[bi+1];}
+      }
+    }
+  }
   else if(gx>=grid.minX&&gy>=grid.minY&&gx<grid.minX+grid.w&&gy<grid.minY+grid.h){
     val=grid.v[(gy-grid.minY)*grid.w+(gx-grid.minX)];
   }
