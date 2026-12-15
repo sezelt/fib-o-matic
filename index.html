@@ -154,8 +154,12 @@ img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border
     <label>Clip low: <span class="k" id="i_loV">0</span><span style="float:right">clip high: <span class="k" id="i_hiV">255</span></span></label>
     <input type="range" id="i_lo" min="0" max="255" value="0">
     <input type="range" id="i_hi" min="0" max="255" value="255">
+    <label>Gamma (intensity → milling): <span class="k" id="i_gV">1.0</span></label>
+    <input type="range" id="i_gamma" min="0" max="100" value="50">
     <div class="row"><button class="sec" id="i_auto">Auto clip (2–98%)</button>
       <button class="sec" id="i_inv">Invert</button></div>
+    <img id="i_thumb" class="thumb" style="display:none"></img>
+    <div class="fileinfo" id="i_info"></div>
     <div class="row">
       <div><label>Mode</label><select id="i_mode"><option value="2d">2D binary (milled where bright)</option><option value="25d">2.5D height map</option></select></div>
       <div><label>Feature size [µm]</label><input type="number" step="any" id="i_size" value="20"></div>
@@ -164,15 +168,23 @@ img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border
       <div><label>Depth / min [µm]</label><input type="number" step="any" id="i_d1" value="0.5"></div>
       <div><label>Max depth (2.5D) [µm]</label><input type="number" step="any" id="i_d2" value="2"></div>
     </div>
-    <img id="i_thumb" class="thumb" style="display:none"></img>
-    <div class="fileinfo" id="i_info"></div>
   </fieldset>
 
   <fieldset id="g-stl" style="display:none">
     <legend>3D object (.stl) → 2.5D slice stack</legend>
     <input type="file" id="o_file" accept=".stl">
-    <div class="hint">Units are assumed to be <b>µm</b>. The mesh is sliced horizontally into layers and emitted as one
-      pass per slice. Overhangs flatten: every solid slab along the beam axis in a column gets milled.</div>
+    <div class="row">
+      <div><label>Model scale — 1 STL unit equals</label>
+        <select id="o_units">
+          <option value="1" selected>µm (1:1)</option>
+          <option value="1000">mm → µm (×1000)</option>
+          <option value="0.001">nm → µm (×0.001)</option>
+          <option value="25.4">mil → µm</option>
+          <option value="25400">inch → µm</option>
+        </select></div>
+    </div>
+    <div class="hint">The mesh is sliced horizontally into layers and emitted as one pass per slice. Overhangs flatten:
+      every solid slab along the beam axis in a column gets milled.</div>
     <div class="fileinfo" id="o_info">No STL loaded.</div>
   </fieldset>
 
@@ -582,6 +594,13 @@ function parseSTL(buf){
     if(x<xmin)xmin=x;if(x>xmax)xmax=x;if(y<ymin)ymin=y;if(y>ymax)ymax=y;if(z<zmin)zmin=z;if(z>zmax)zmax=z;}
   return {tris,n:tris.length,zmin,zmax,xmin,xmax,ymin,ymax};
 }
+function scaleMesh(mesh,k){               // user-chosen model units → µm
+  if(!(k>0))throw new Error('bad STL scale factor');
+  if(k===1)return mesh;
+  const tris=mesh.tris.map(t=>Float64Array.from(t,v=>v*k));
+  return {tris,n:mesh.n,xmin:mesh.xmin*k,xmax:mesh.xmax*k,ymin:mesh.ymin*k,
+          ymax:mesh.ymax*k,zmin:mesh.zmin*k,zmax:mesh.zmax*k};
+}
 function stlSlice(mesh,z){                 // segments [x1,y1,x2,y2] of mesh ∩ plane z
   const segs=[];
   for(const t of mesh.tris){
@@ -666,7 +685,7 @@ function buildSTLDM(s,mesh,dz){
 if(typeof document==='undefined'){
   globalThis.CORE={makeSetup,depthToSteps,stepsToUm,posToPx,pxToPos,makeDM,dmTrim,dmMax,scanSpiral,
     scanSerp,scanCells,generateStream,makeStream,streamTextPart,streamParts,parseStream,analyzeStream,
-    buildShapeDM,perLayerFromScan,perLayerFromDM,SHAPES,parseSTL,stlSlice,buildSTLDM,chamferDT,MAX_ENTRIES};
+    buildShapeDM,perLayerFromScan,perLayerFromDM,SHAPES,parseSTL,scaleMesh,stlSlice,buildSTLDM,chamferDT,MAX_ENTRIES};
 }
 </script>
 <script>
@@ -717,13 +736,26 @@ $('s_type').addEventListener('change',shapeLabels);shapeLabels();
 
 /* ---------- image panel ---------- */
 let imgSrc=null,imgInv=false;
-$('i_file').addEventListener('change',async e=>{
-  const f=e.target.files[0];if(!f)return;
-  const url=URL.createObjectURL(f);
-  const im=new Image();await new Promise(r=>im.onload=r);URL.revokeObjectURL(url);
-  imgSrc=im;$('i_info').textContent=`${f.name} — ${im.naturalWidth}×${im.naturalHeight}px`;
-  imgInv=false;imgThumb();
-});
+async function loadImageFile(f){
+  try{
+    const url=URL.createObjectURL(f);
+    const im=new Image();
+    await new Promise((res,rej)=>{im.onload=res;im.onerror=()=>rej(new Error('could not decode image'));});
+    URL.revokeObjectURL(url);
+    imgSrc=im;imgInv=false;$('i_inv').textContent='Invert';
+    $('i_info').textContent=`${f.name} — ${im.naturalWidth}×${im.naturalHeight}px`;
+    imgThumb();
+    document.querySelector('#maintabs button[data-tab=gen]').click();
+    document.querySelector('#gentabs button[data-g=image]').click();
+    $('g_err').textContent='';
+  }catch(e){
+    imgSrc=null;
+    $('i_info').innerHTML=`<span style="color:var(--er)">⚠ ${e.message}: ${f.name}</span><br>
+      The browser cannot decode this format (HEIC/TIFF/PSD?) — convert it to PNG/JPEG, e.g.:
+      <code>sips -s format png "${f.name}" --out "${f.name.replace(/\.\w+$/,'')}.png"</code>`;
+  }
+}
+$('i_file').addEventListener('change',e=>{const f=e.target.files[0];if(f)loadImageFile(f);});
 $('i_inv').onclick=()=>{imgInv=!imgInv;$('i_inv').textContent=imgInv?'Inverted ✓':'Invert';imgThumb();};
 $('i_auto').onclick=()=>{if(!imgSrc)return;const g=imgGray(96);
   const h=new Uint32Array(256);for(const v of g)h[v]++;
@@ -731,7 +763,9 @@ $('i_auto').onclick=()=>{if(!imgSrc)return;const g=imgGray(96);
   c=0;let hi=255;for(let v=255;v>=0&&c<0.02*n;v--){c+=h[v];hi=v;}
   $('i_lo').value=lo;$('i_hi').value=Math.max(hi,lo+1);imgThumb();};
 $('i_lo').addEventListener('input',imgThumb);$('i_hi').addEventListener('input',imgThumb);
-$('i_mode').addEventListener('change',imgThumb);
+$('i_gamma').addEventListener('input',imgThumb);$('i_mode').addEventListener('change',imgThumb);
+$('i_res').addEventListener('change',imgThumb);
+const imgGamma=()=>Math.pow(10,((+$('i_gamma').value)-50)/50*1.5); // 0.03 … 32, 1.0 centered
 function imgCanvas(N){const w0=imgSrc.naturalWidth,h0=imgSrc.naturalHeight;
   const c=document.createElement('canvas');
   if(w0>=h0){c.width=N;c.height=Math.max(1,Math.round(N*h0/w0));}
@@ -743,18 +777,20 @@ function imgGray(N){const g=imgCanvas(N);const d=g.getImageData(0,0,g.canvas.wid
   return out;}
 function imgRemap(){const N=+$('i_res').value,g=imgCanvas(N);
   const w=g.canvas.width,h=g.canvas.height,d=g.getImageData(0,0,w,h).data;
-  const lo=+$('i_lo').value,hi=Math.max(+$('i_hi').value,lo+1);
+  const lo=+$('i_lo').value,hi=Math.max(+$('i_hi').value,lo+1),gam=imgGamma();
   const t=new Float64Array(w*h);
   for(let i=0;i<w*h;i++){const gr=d[4*i]*0.299+d[4*i+1]*0.587+d[4*i+2]*0.114;
-    let v=(gr-lo)/(hi-lo);if(v<0)v=0;if(v>1)v=1;if(imgInv)v=1-v;t[i]=v;}
+    let v=(gr-lo)/(hi-lo);if(v<0)v=0;if(v>1)v=1;if(imgInv)v=1-v;
+    t[i]=Math.pow(v,gam);}
   return {t,w,h};}
 function imgThumb(){$('i_loV').textContent=$('i_lo').value;$('i_hiV').textContent=$('i_hi').value;
+  $('i_gV').textContent=imgGamma().toFixed(2);
   if(!imgSrc){$('i_thumb').style.display='none';return;}
   const {t,w,h}=imgRemap(),bin=$('i_mode').value==='2d';
   const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
   const im=g.createImageData(w,h);
-  for(let i=0;i<w*h;i++){const v=bin?(t[i]>=0.5?1:0):t[i];const col=cmap(v);
-    im.data[4*i]=col[0];im.data[4*i+1]=col[1];im.data[4*i+2]=col[2];im.data[4*i+3]=255;}
+  for(let i=0;i<w*h;i++){const v=bin?(t[i]>=0.5?1:0):t[i];const gr=(v*255)|0;
+    im.data[4*i]=gr;im.data[4*i+1]=gr;im.data[4*i+2]=gr;im.data[4*i+3]=255;}
   g.putImageData(im,0,0);
   $('i_thumb').src=c.toDataURL();$('i_thumb').style.display='';}
 
@@ -791,11 +827,12 @@ $('g_go').addEventListener('click',()=>{
     }else if(mode==='text'){
       const r=buildTextDM(s);dm=r.dm;
     }else if(mode==='image'){
-      if(!imgSrc)throw new Error('load an image first');
+      if(!imgSrc)throw new Error('load an image first — use the file picker in the Image section, or drag an image onto the window (PNG/JPEG/GIF/WebP; decode errors are shown there)');
       const r=buildImageDM(s);dm=r.dm;
     }else{
-      if(!mesh)throw new Error('load an STL first');
-      const r=buildSTLDM(s,mesh,dz);dm=r.dm;perLayer=r.perLayer;nL=r.nLayers;
+      if(!mesh)throw new Error('load an STL first — use the file picker in the 3D (STL) section, or drag a .stl onto the window');
+      const r=buildSTLDM(s,scaleMesh(mesh,+$('o_units').value),dz);
+      dm=r.dm;perLayer=r.perLayer;nL=r.nLayers;
     }
     if(perLayer==null){const pl=perLayerFromDM(dm,layerSteps);perLayer=pl.perLayer;nL=pl.nLayers;}
     if(!scan)scan=scanCells(s,dm);
@@ -805,8 +842,28 @@ $('g_go').addEventListener('click',()=>{
     analysis=analyzeStream(stream);
     showStream(stream);
     $('v_dl').style.display='';
-  }catch(e){$('g_err').textContent='⚠ '+e.message;}
+  }catch(e){$('g_err').textContent=explainErr(e);}
 });
+function explainErr(e){
+  const s=machine,m=e.message||String(e);const hints=[];
+  if(/write field/i.test(m))
+    hints.push(`→ The pattern is bigger than the write field, currently ${s.maxWidth.toFixed(1)}×${s.maxHeight.toFixed(1)} µm (zoom ${s.zoom}, factor ${s.translation_factor}). Lower the zoom number, shrink the pattern, or for STLs check the Model scale select (a mm model loaded as µm is 1000× too big).`);
+  if(/below depth resolution/i.test(m))
+    hints.push(`→ One dwell step = ${(stepsToUm(s,1)*1e3).toFixed(1)} nm here (I_B=${s.I_B} nA, µ=${s.mu}, ds=${s.ds} µm). Increase layer thickness/depth above that, raise beam current, or pick a faster material preset.`);
+  if(/zero depth|empty|nothing above|0 instructions/i.test(m))
+    hints.push('→ Depths are too small to write a single dwell step. Increase depth, lower the clip level / edge threshold, or invert the image/mask.');
+  if(/too many/i.test(m))
+    hints.push('→ Increase layer thickness and/or step size ds — the raster×slices volume exceeds what the browser can handle.');
+  if(/no coverage/i.test(m))
+    hints.push('→ The mesh vanished at this scale — adjust the Model scale select so the object is a few µm to tens of µm (write field: '+s.maxWidth.toFixed(1)+' µm).');
+  if(/no dwell instructions/i.test(m))
+    hints.push('→ Expected FEI .str text: line 1 "s16" (optionally ",50ns"), then repetitions, then N, then "dwelltime x y" lines. Images and STLs belong on the Generate tab.');
+  if(/load an image|load an STL/i.test(m))
+    hints.push('→ The Generate tab has the picker for the active input type; dropped files auto-switch to the right section.');
+  if(hints.length===0)
+    hints.push('→ Unexpected error — check the machine settings (pixel size '+(s.pixelSize*1e3).toFixed(2)+' nm, depth res '+(stepsToUm(s,1)*1e3).toFixed(1)+' nm) and input sizes.');
+  return '⚠ '+m+'\n'+hints.join('\n');
+}
 
 function buildTextDM(s){
   const txt=$('t_str').value||'ABC';
@@ -886,7 +943,8 @@ function resize(){const r=cv.parentElement.getBoundingClientRect();
   draw();}
 new ResizeObserver(resize).observe(cv.parentElement);
 function sx(col,w){return view.ox+(col+0.5-w/2)*view.zoom;}
-function sy(row,h){return view.oy+(row+0.5-h/2)*view.zoom;}
+/* y-up display (stream/machine convention: +y up on the stage) */
+function sy(row,h){return view.oy+(h/2-row-0.5)*view.zoom;}
 function computeGrid(mode,k){
   if(!stream||!analysis)return;
   const {minX,minY,maxX,maxY}=analysis;
@@ -918,7 +976,7 @@ function draw(){
   {
     const x0=sx(-minX,w),x1=sx(s.xRes-minX,w),y0=sy(-minY,h),y1=sy(s.yRes-minY,h);
     g2.strokeStyle='rgba(55,182,255,.22)';g2.setLineDash([5,5]);
-    g2.strokeRect(x0,y0,x1-x0,y1-y0);g2.setLineDash([]);
+    g2.strokeRect(Math.min(x0,x1),Math.min(y0,y1),Math.abs(x1-x0),Math.abs(y1-y0));g2.setLineDash([]);
   }
   if(grid.sparse){
     // point-cloud view: one rectangle per written pixel/cell (huge coordinate spans)
@@ -928,7 +986,7 @@ function draw(){
       if(c++>=cap)break;
       const col=cmap(val/mx);
       g2.fillStyle=`rgb(${col[0]|0},${col[1]|0},${col[2]|0})`;
-      g2.fillRect(sx(((pk/DAC_MAX)|0)-minX,w),sy((pk%DAC_MAX)-minY,h),sz,sz);
+      g2.fillRect(sx(((pk/DAC_MAX)|0)-minX,w)-sz/2,sy((pk%DAC_MAX)-minY,h)-sz/2,sz,sz);
     }
     if(c>=cap)g2.fillStyle='#ffc555',g2.fillText(`point view capped at ${cap.toExponential(0)} pixels`,14,20);
   }else{
@@ -943,7 +1001,10 @@ function draw(){
       im.data[o]=c[0];im.data[o+1]=c[1];im.data[o+2]=c[2];im.data[o+3]=255;
     }
     draw._og.putImageData(im,0,0);
-    g2.drawImage(draw._oc,sx(0,w),sy(0,h),w*z,h*z);
+    // flip vertically: grid row 0 (min y) must appear at the bottom
+    g2.save();g2.translate(0,view.oy);g2.scale(1,-1);
+    g2.drawImage(draw._oc,sx(0,w),-h*z/2,w*z,h*z);
+    g2.restore();
   }
   // scale bar
   {
@@ -1045,7 +1106,7 @@ cv.addEventListener('mousemove',e=>{
   if(panning){view.ox=panning.ox+(e.clientX-panning.x);view.oy=panning.oy+(e.clientY-panning.y);
     draw();renderProfile();return;}
   const gx=Math.floor(grid.minX+(mx-view.ox)/view.zoom+grid.w/2);
-  const gy=Math.floor(grid.minY+(my-view.oy)/view.zoom+grid.h/2);
+  const gy=grid.minY+Math.floor(grid.h/2-0.5-(my-view.oy)/view.zoom);   // y-up display
   hover={gx,gy};
   const s=machine,[xU,yU]=pxToPos(s,gx,gy);
   let v='';
@@ -1137,13 +1198,7 @@ async function openFile(f){
     document.querySelector('#maintabs button[data-tab=gen]').click();
     document.querySelector('#gentabs button[data-g=stl]').click();
     return;}
-  if(nm.match(/\.(png|jpg|jpeg|gif|webp|bmp)$/)){
-    const url=URL.createObjectURL(f);const im=new Image();await new Promise(r=>im.onload=r);
-    URL.revokeObjectURL(url);imgSrc=im;imgInv=false;
-    $('i_info').textContent=`${f.name} — ${im.naturalWidth}×${im.naturalHeight}px`;imgThumb();
-    document.querySelector('#maintabs button[data-tab=gen]').click();
-    document.querySelector('#gentabs button[data-g=image]').click();
-    return;}
+  if((f.type||'').startsWith('image/')||nm.match(/\.(png|jpe?g|gif|webp|bmp|svg)$/)){await loadImageFile(f);return;}
   try{
     stream=parseStream(await f.text(),f.name);
     analysis=analyzeStream(stream);
@@ -1152,7 +1207,7 @@ async function openFile(f){
     $('v_dl').style.display='';
   }catch(e){
     $('statsbox').style.display='';
-    $('statsbox').innerHTML=`<table><tr><td style="color:var(--er)">⚠ ${e.message}</td></tr></table>`;}
+    $('statsbox').innerHTML=`<table><tr><td style="color:var(--er);white-space:pre-wrap">${explainErr(e)}</td></tr></table>`;}
 }
 $('v_dl').onclick=async()=>{
   if(!stream)return;
