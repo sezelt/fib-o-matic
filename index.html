@@ -230,6 +230,11 @@ img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border
         <select id="g_scan"><option value="spiral">Spiral (2 handings — pyMPSG default)</option><option value="serp">Serpentine raster</option></select></div>
     </div>
     <label class="chk"><input type="checkbox" title="Start at the center and spiral outward (pyMPSG default), vs. outside-in." id="g_io" checked>Spiral inside-out</label>
+    <div><label title="Top-down (FIB milling): the beam works from the surface into the material — slice 1 is the TOP of the model and the final slices cut the deepest layers. Bottom-up (EBID deposition): material is built up from the substrate — slice 1 is the BOTTOM of the model and later passes stack on top. This changes slice order in STL stacks (depth-map inputs produce the same dwell sequence either way).">Write direction</label>
+      <select id="g_dir">
+        <option value="down" selected>Top-down — milling into material</option>
+        <option value="up">Bottom-up — deposition build-up</option>
+      </select></div>
     <button class="act" id="g_go">Generate streamfile</button>
     <div class="err" id="g_err"></div>
   </fieldset>
@@ -657,7 +662,7 @@ function stlSlice(mesh,z){                 // segments [x1,y1,x2,y2] of mesh ∩
   return segs;
 }
 /* rasterize slices → per-pixel runs of covered slices → per-layer dwell maps */
-function buildSTLDM(s,mesh,dz){
+function buildSTLDM(s,mesh,dz,up){   // up=false: top-down milling (slice 0 = model top); up=true: bottom-up deposition
   const [bx0,by0]=posToPx(s,mesh.xmin,mesh.ymin),[bx1,by1]=posToPx(s,mesh.xmax,mesh.ymax);
   if(!inWF(s,bx0,by0)||!inWF(s,bx1,by1))throw new Error('mesh exceeds write field');
   const scale=Math.max(1,Math.round(s.ds/s.pixelSize));     // raster cell ≈ beam step
@@ -669,7 +674,7 @@ function buildSTLDM(s,mesh,dz){
   const fullSteps=depthToSteps(s,effDz);
   if(fullSteps<=0)throw new Error('layer thickness below depth resolution');
   const segsBySlice=[];
-  for(let k=0;k<nz;k++)segsBySlice.push(stlSlice(mesh,mesh.zmax-(k+0.5)*effDz));
+  for(let k=0;k<nz;k++)segsBySlice.push(stlSlice(mesh,up?mesh.zmin+(k+0.5)*effDz:mesh.zmax-(k+0.5)*effDz));
   const perLayer=new Map(),covRow=new Uint8Array(W*nz);
   for(let j=0;j<H;j++){
     const yU=(by0+j*scale-HALF(s))*s.pixelSize;
@@ -907,7 +912,7 @@ $('g_go').addEventListener('click',()=>{
       const r=buildImageDM(s);dm=r.dm;
     }else{
       if(!mesh)throw new Error('load an STL first — use the file picker in the 3D (STL) section, or drag a .stl onto the window');
-      const r=buildSTLDM(s,scaleMesh(mesh,stlFactor()),dz);
+      const r=buildSTLDM(s,scaleMesh(mesh,stlFactor()),dz,$('g_dir').value==='up');
       dm=r.dm;perLayer=r.perLayer;nL=r.nLayers;
     }
     if(perLayer==null){const pl=perLayerFromDM(dm,layerSteps);perLayer=pl.perLayer;nL=pl.nLayers;}

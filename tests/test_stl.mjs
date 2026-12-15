@@ -36,6 +36,23 @@ ok(ratio>0.97&&ratio<=1.02, `cube column depth ≈ 2µm: deepest=${a.deepest} vs
 ok(a.uniq===400, `covered pixels ${a.uniq} ≈ (2µm/0.1µm)²=400 scaled… `);
 console.log('  cube: instr',a.N,'totalSteps',a.total,'passes',a.nPass);
 
+/* write direction: asymmetric tower (tall box + short box) — bottom-up per-layer
+   arrays must be the exact mirror of top-down for every column */
+const mA=C.parseSTL(cubeSTL(-1,0,-1,1,0,2));   // full-height column
+const mB=C.parseSTL(cubeSTL(0,1,-1,1,0,1));    // half-height column
+const tower={tris:[...mA.tris,...mB.tris],n:mA.n+mB.n,zmin:0,zmax:2,xmin:-1,xmax:1,ymin:-1,ymax:1};
+const rD=C.buildSTLDM(s,tower,0.1,false), rU=C.buildSTLDM(s,tower,0.1,true);
+let mirrored=rD.perLayer.size===rU.perLayer.size&&rD.nLayers===rU.nLayers, nCol=0, tall=0, shortc=0;
+for(const [key,arrD] of rD.perLayer){
+  const arrU=rU.perLayer.get(key); nCol++;
+  if(!arrU){mirrored=false;break;}
+  for(let k=0;k<rD.nLayers;k++) if(arrD[k]!==arrU[rD.nLayers-1-k]){mirrored=false;break;}
+  let zD=0,zU=0;for(let k=0;k<rD.nLayers;k++){if(!arrD[k])zD++;if(!arrU[k])zU++;}
+  if(zD===0&&zU===0)tall++; else if(zD>0)shortc++;
+}
+ok(mirrored&&nCol>0,`bottom-up mirrors top-down per-layer dwells (${nCol} columns)`);
+ok(tall>0&&shortc>0,`asymmetric tower exercised: ${tall} full-height, ${shortc} half-height columns`);
+
 /* ASCII STL parse check (tetrahedron) */
 const ascii=`solid t
  facet normal 0 0 1

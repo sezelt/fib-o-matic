@@ -32,6 +32,11 @@ derivative in spirit, the full Apache 2.0 license text is bundled in
 - **3D STLs (binary + ASCII)** — sliced horizontally into a 2.5D stack. Arbitrary
   scale factor (1 model unit → X µm; CAD exports are usually mm) with a live readout
   of the resulting physical bbox, DAC-pixel extent, slice count, and write-field fit.
+- **Write strategy** — layer thickness, scan pattern (spiral/serpentine), and
+  write direction: **top-down** (FIB milling — slice 1 is the model top, work
+  proceeds into the material) or **bottom-up** (EBID deposition — slice 1 is the
+  substrate side, later passes stack on top). Direction controls STL slice
+  ordering; depth-map inputs yield the same dwell sequence either way.
 - **Machine & material setup** — beam current I_B, milling rate µ, step size ds
   (≈ beam diameter), zoom, pixel translation factor, DAC bits, dwell-time resolution
   (50/100/200/400 ns), layer thickness. Presets for common FIB/EBID cases; derived
