@@ -48,14 +48,13 @@ for(const [tag,p,dz,expLayers] of [['circle',[5,1],0.05,20],['cone',[0,1,2,0.8],
   ok(totJs===totPy, `${tag}: total dwell steps ${totJs}==${totPy}`);
 }
 
-// ---- 3. round-trip text export vs pyMPSG file bytes ----
-const st=C.parseStream(fs.readFileSync(REF+'/ref_cone.str','utf8'),'cone');
-const stJ=C.makeStream('cone',s,C.generateStream(s,C.buildShapeDM(s,'cone',[0,1,2,0.8]).dm,
-   C.scanSpiral(s,0,0,C.SHAPES.cone.extent([0,1,2,0.8]),true),C.depthToSteps(s,0.1),null));
-const t1=C.streamTextPart(st,0), t2=C.streamTextPart(stJ,0);
-ok(t1===t2, 'serialized text identical to pyMPSG reference file');
-if(t1!==t2){ // find first diff
-  let i=0;while(t1[i]===t2[i])i++;
-  console.log('first diff @',i,JSON.stringify(t1.slice(i-40,i+40)),'\n          vs',JSON.stringify(t2.slice(i-40,i+40)));
-}
+// ---- 3. text export and import mirror Y within the file's DAC range ----
+const st=C.makeStream('edges',{dacBits:12,timeRes:50,repetitions:2},
+  {D:[12,23,34],X:[17,19,21],Y:[0,100,4095]});
+const exported=C.streamTextPart(st,0);
+ok(exported==='s12,50ns\n2\n3\n12 17 4095\n23 19 3995\n34 21 0 0\n',
+   'export mirrors 12-bit Y coordinates and preserves row order');
+ok(st.Y.join(',')==='0,100,4095', 'export preserves the in-memory Y coordinates used by the viewer');
+ok(C.parseStream(exported,'edges').Y.join(',')==='0,100,4095',
+   'reopening an export restores the original 12-bit preview coordinates');
 process.exit(fails?1:0);

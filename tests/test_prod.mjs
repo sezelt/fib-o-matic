@@ -13,7 +13,9 @@ for(const [type,p,dz,ref] of [['circle',[5,1],0.05,'ref_circle'],['cone',[0,1,2,
   const pl=C.perLayerFromScan(s,scan,(x,y)=>S.q(p,x,y),ls);
   const gen=C.generateStream(s,null,scan,ls,pl.perLayer,pl.nLayers);
   const st=C.makeStream(type,s,gen);
-  ok(C.streamTextPart(st,0)===fs.readFileSync(`${REF}/${ref}.str`,'utf8'),
-     `${type}: production path (scan-point, no raster) byte-identical to pyMPSG`);
+  const expected=fs.readFileSync(`${REF}/${ref}.str`,'utf8')
+    .replace(/^(\d+ \d+ )(\d+)/gm,(_,prefix,y)=>prefix+(65535-Number(y)));
+  ok(C.streamTextPart(st,0)===expected,
+     `${type}: production export matches the pyMPSG reference with Y mirrored`);
 }
 process.exit(fails?1:0);

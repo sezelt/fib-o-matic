@@ -432,11 +432,14 @@ function makeStream(name,s,gen){
           commands:[],notes:[],waitsNs:0};
 }
 const streamParts=st=>Math.max(1,Math.ceil(st.D.length/MAX_ENTRIES));
+// File and viewer coordinates use opposite Y directions.
+const streamMaxY=st=>2**st.dacBits-1;
 function streamTextPart(st,part){
   const off=part*MAX_ENTRIES,n=Math.min(MAX_ENTRIES,st.D.length-off);
+  const maxY=streamMaxY(st);
   let s=`s${st.dacBits}`+(st.timeRes!==100?`,${st.timeRes}ns`:'')+`\n${st.repetitions}\n${n}\n`;
   const rows=new Array(n);
-  for(let i=0;i<n;i++){const j=off+i;rows[i]=st.D[j]+' '+st.X[j]+' '+st.Y[j];}
+  for(let i=0;i<n;i++){const j=off+i;rows[i]=st.D[j]+' '+st.X[j]+' '+(maxY-st.Y[j]);}
   return s+rows.join('\n')+' 0\n';
 }
 
@@ -452,6 +455,7 @@ function parseStream(text,name){
   const hm=(lines[li]||'').trim().toLowerCase().match(/^s(\d+)(?:\s*,\s*(\d+)\s*ns)?/);
   if(hm){st.dacBits=+hm[1];if(hm[2])st.timeRes=+hm[2];li++;}
   else st.notes.push('no "s<bits>" header found — assuming s16');
+  const maxY=streamMaxY(st);
   while(li<lines.length&&!lines[li].trim())li++;
   st.repetitions=parseInt(lines[li])||1;li++;
   let sawN=false;
@@ -467,7 +471,7 @@ function parseStream(text,name){
       // first lone number = declared instruction count
       if(!sawN&&a.length===1){st.declaredN=+a[0];sawN=true;continue;}
       if(a.length===3||(a.length===4&&a[3]==='0')){    // "dwell x y" (pyMPSG puts final 0 on same line)
-        st.D.push(+a[0]);st.X.push(+a[1]);st.Y.push(+a[2]);
+        st.D.push(+a[0]);st.X.push(+a[1]);st.Y.push(maxY-Number(a[2]));
         if(a.length===4){if(li<lines.length-1)st.notes.push(`terminator "0" at line ${li+1}; ${lines.length-1-li} lines ignored after`);break;}
         continue;
       }
@@ -988,7 +992,7 @@ function buildTextDM(s){
     if(!mask[j*w+i])continue;
     const stp=bevel?depthToSteps(s,d1+(d2-d1)*(maxD?dist[j*w+i]/maxD:1))
                    :depthToSteps(s,d1);
-    if(stp>0)dm.data[(h-1-j)*w+i]=stp;       // flip: canvas rows top→bottom, stream y up
+    if(stp>0)dm.data[(h-1-j)*w+i]=stp;       // flip: canvas rows top→bottom, internal y up
   }
   const trimmed=dmTrim(dm);
   if(!trimmed)throw new Error('empty after depth conversion — increase depths');
@@ -1032,7 +1036,7 @@ function resize(){const r=cv.parentElement.getBoundingClientRect();
   draw();}
 new ResizeObserver(resize).observe(cv.parentElement);
 function sx(col,w){return view.ox+(col+0.5-w/2)*view.zoom;}
-/* y-up display (stream/machine convention: +y up on the stage) */
+/* y-up display */
 function sy(row,h){return view.oy+(h/2-row-0.5)*view.zoom;}
 function computeGrid(mode,k){
   if(!stream||!analysis)return;

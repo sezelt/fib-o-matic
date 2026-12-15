@@ -58,9 +58,10 @@ els['g_scan'].value='serp';els['i_mode']=els['i_mode']||mkEl();els['i_mode'].val
 class Image_{constructor(){this.naturalWidth=0;this.naturalHeight=0;}
   set src(v){this._src=v;setTimeout(()=>{this.naturalWidth=300;this.naturalHeight=100;this.onload&&this.onload();},5);}}
 const winListeners={};
+let downloadedBlob;
 const ctxObj={document,Image:Image_,console,Math,Date,Promise,Set,Map,Object,Array,JSON,Number,String,
   Uint8Array,Uint16Array,Uint32Array,Int32Array,Float32Array,Float64Array,ArrayBuffer,DataView,TextDecoder,
-  URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},Blob:class{},
+  URL:{createObjectURL:blob=>{downloadedBlob=blob;return 'blob:x';},revokeObjectURL(){}},Blob,
   performance:{now:()=>Date.now()},requestAnimationFrame:()=>0,cancelAnimationFrame(){},
   ResizeObserver:class{observe(){}},getComputedStyle:()=>({fontFamily:'sans-serif'}),
   setTimeout,clearTimeout,parseInt,parseFloat,isNaN,isFinite,RegExp,Error,TypeError,
@@ -107,5 +108,14 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   ok((els['g_err'].textContent||'')==='','shape generate works');
   const nmShape=vm.runInContext('stream.name',ctxObj);
   ok(nmShape==='circle_5_1',`shape stream name from type+params (got "${nmShape}", want "circle_5_1")`);
+
+  // 5. download the shape and reopen it through the viewer
+  const previewY=vm.runInContext('stream.Y.slice()',ctxObj);
+  await els['v_dl'].onclick();
+  ctxObj.exportedFile={name:'circle_5_1.str',text:()=>downloadedBlob.text()};
+  await vm.runInContext('openFile(exportedFile)',ctxObj);
+  const reopened=vm.runInContext('stream',ctxObj);
+  ok(reopened.name==='circle_5_1.str'&&previewY.length>0&&reopened.Y.length===previewY.length&&
+    reopened.Y.every((y,i)=>y===previewY[i]), 'reopening the download restores the original preview coordinates');
   process.exit(fails?1:0);
 })();

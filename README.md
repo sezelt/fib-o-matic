@@ -10,8 +10,8 @@ required (everything, including the duck logo, is inlined).
 Based on **[pyMPSG](https://github.com/Aypac/pyMPSG)** — the Python Micro Pattern
 Stream Generator by René Vollmer, licensed under the
 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The generation
-core here is a from-scratch JavaScript port of pyMPSG's model and produces
-**byte-identical output** to pyMPSG for the reference cases (see *Tests*), including
+core here is a from-scratch JavaScript port of pyMPSG's model and reproduces
+its instruction sequences for the reference cases (see *Tests*), including
 pyMPSG's own quirks. No pyMPSG source code is included, but since this app is
 derivative in spirit, the full Apache 2.0 license text is bundled in
 `LICENSE-APACHE-2.0.txt`, and an attribution notice is embedded at the top of
@@ -49,7 +49,7 @@ derivative in spirit, the full Apache 2.0 license text is bundled in
 **View / import**
 
 - Drop or pick any `.str` file — the viewer renders it (viridis depth colormap,
-  y-up like the microscope) and reports **everything the file contains**: header
+  y-up) and reports **everything the file contains**: header
   (`s16`, time resolution), repetitions, N per part, dwell totals, unique pixels,
   detected scan passes/slices, deepest feature, extra `w/m/x/y/h/o` commands,
   parse notes for anything odd.
@@ -60,6 +60,9 @@ derivative in spirit, the full Apache 2.0 license text is bundled in
   huge-coordinate-span patterns (no OOM on fine-pixel-size files).
 
 ## The `.str` format (as written)
+
+Downloads and imports both mirror Y across the DAC range using
+`2^dacBits - 1 - y`. Reopening a download restores the original preview orientation.
 
 ```
 s16[,50ns]        ← DAC bits, optional non-100ns dwell resolution
@@ -78,7 +81,7 @@ s16[,50ns]        ← DAC bits, optional non-100ns dwell resolution
 - dwell steps per µm = `1 / (time_res · 2 · zeta)`; patterns are planed into layers
   of `layer_thickness`, each instruction writing `min(remaining, layer)` steps.
 
-Reproduced pyMPSG quirks (for byte-parity): strict inequalities in the depth mappers
+Reproduced pyMPSG quirks: strict inequalities in the depth mappers
 (`r_i < r < r_o` — the exact center of circle/cone gets no depth), and duplicate
 points are kept where pyMPSG keeps them. Where pyMPSG itself crashes (assertion for
 `time_res` not a multiple of 100), FIB-o-matic instead writes the `,50ns` header
@@ -96,8 +99,8 @@ python3 tests/gen_ref.py && python3 tests/dump_instr.py
 The four node test suites (no deps beyond Node ≥ 16):
 
 ```sh
-node tests/test_core.mjs   # parse refs; mode-A regen byte-identical to pyMPSG
-node tests/test_prod.mjs   # production scan-point path byte-identical to pyMPSG
+node tests/test_core.mjs   # parse refs, compare generated instructions, check export
+node tests/test_prod.mjs   # compare production export with Y-mirrored refs
 node tests/test_stl.mjs    # STL parse/slice/depth, chamfer
 node tests/test_ui.mjs     # headless DOM smoke test (image load, drop, generate)
 ```
