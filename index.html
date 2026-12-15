@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FIB-o-matic — FEI streamfile studio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --bg:#101418; --bg2:#171d23; --bg3:#1e262e; --ln:#2b3742;
+  --tx:#d8e1e8; --tx2:#8fa1b0; --ac:#37b6ff; --ac2:#ffc555; --er:#ff6b6b;
+  --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:13px/1.45 -apple-system,'Segoe UI',Roboto,sans-serif;overflow:hidden}
+#app{display:flex;height:100%}
+#side{width:400px;min-width:400px;display:flex;flex-direction:column;border-right:1px solid var(--ln);background:var(--bg2);overflow-y:auto}
+#main{flex:1;display:flex;flex-direction:column;min-width:0}
+h1{font-size:15px;margin:0;padding:12px 14px;border-bottom:1px solid var(--ln);display:flex;gap:8px;align-items:baseline}
+h1 small{color:var(--tx2);font-weight:400;font-size:11px}
+.tabs{display:flex;border-bottom:1px solid var(--ln)}
+.tabs button{flex:1;background:none;border:none;color:var(--tx2);padding:9px 4px;font:inherit;cursor:pointer;border-bottom:2px solid transparent}
+.tabs button.on{color:var(--ac);border-bottom-color:var(--ac)}
+.subtabs{display:flex;gap:4px;padding:8px 10px 0}
+.subtabs button{background:var(--bg3);border:1px solid var(--ln);color:var(--tx2);border-radius:5px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+.subtabs button.on{color:var(--tx);border-color:var(--ac);background:#22323f}
+fieldset{border:1px solid var(--ln);border-radius:6px;margin:10px;padding:8px 10px 10px}
+legend{font-size:11px;color:var(--tx2);padding:0 5px;text-transform:uppercase;letter-spacing:.06em}
+label{display:block;margin:5px 0 2px;color:var(--tx2);font-size:11.5px}
+input[type=text],input[type=number],select,textarea{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:5px;padding:5px 7px;font:inherit}
+input[type=number]{font-family:var(--mono)}
+input[type=range]{width:100%;accent-color:var(--ac)}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.chk{display:flex;align-items:center;gap:6px;margin:6px 0;color:var(--tx)}
+.chk input{accent-color:var(--ac)}
+button.act{background:#1c3a52;border:1px solid var(--ac);color:var(--ac);border-radius:6px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer;width:100%;margin-top:8px}
+button.sec{background:var(--bg3);border:1px solid var(--ln);color:var(--tx);border-radius:5px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
+button.sec:hover{border-color:var(--ac)}
+.hint{color:var(--tx2);font-size:11px;margin:6px 0}
+.err{color:var(--er);font-size:12px;white-space:pre-wrap;margin-top:6px}
+.derived{font-family:var(--mono);font-size:11px;color:var(--tx2);white-space:pre;margin:4px 0}
+#cvwrap{flex:1;position:relative;min-height:0;background:radial-gradient(circle at 50% 40%,#141a20 0%,#0b0e11 100%)}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+#bar{border-top:1px solid var(--ln);background:var(--bg2);padding:8px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+#bar .grp{display:flex;gap:6px;align-items:center}
+#readout{font-family:var(--mono);font-size:11px;color:var(--tx2);position:absolute;left:10px;bottom:8px;pointer-events:none;
+ background:rgba(10,14,18,.75);padding:4px 8px;border-radius:4px;white-space:pre}
+#slicectl{display:flex;align-items:center;gap:8px}
+#slicectl input[type=range]{width:180px}
+#statsbox{margin:10px;border:1px solid var(--ln);border-radius:6px;background:var(--bg2);max-height:46vh;overflow:auto}
+#statsbox table{border-collapse:collapse;width:100%;font-size:12px}
+#statsbox td{padding:3px 10px;border-bottom:1px solid var(--ln);vertical-align:top;word-break:break-word}
+#statsbox td:first-child{color:var(--tx2);width:55%}
+#statsbox td:last-child{font-family:var(--mono)}
+#statsbox .hdr td{background:var(--bg3);color:var(--ac);font-weight:600}
+img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border-radius:4px;background:#000;margin-top:6px}
+.drop{outline:2px dashed var(--ac);outline-offset:-6px}
+.fileinfo{font-size:11px;color:var(--tx2);margin-top:4px}
+.k{color:var(--ac2)}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="side">
+  <h1>FIB-o-matic <small>FEI dual-beam .str studio · pyMPSG-compatible</small></h1>
+  <div class="tabs" id="maintabs">
+    <button data-tab="gen" class="on">Generate</button>
+    <button data-tab="view">View / Import</button>
+  </div>
+
+  <div id="panel-gen">
+  <fieldset>
+    <legend>Machine &amp; material (Setup)</legend>
+    <div class="row">
+      <div><label>Beam current I<sub>B</sub> [nA]</label><input type="number" step="any" id="m_IB" value="9.4"></div>
+      <div><label>Milling rate µ [µm³/(nA·µs)]</label><input type="number" step="any" id="m_mu" value="7.5e-6"></div>
+    </div>
+    <div class="row">
+      <div><label>Step size ds [µm]</label><input type="number" step="any" id="m_ds" value="0.1"></div>
+      <div><label>Zoom</label><input type="number" step="any" id="m_zoom" value="3500"></div>
+    </div>
+    <div class="row">
+      <div><label>Pixel translation factor</label><input type="number" step="any" id="m_tf" value="207200"></div>
+      <div><label>DAC bits</label><input type="number" step="1" id="m_bits" value="16"></div>
+    </div>
+    <div class="row">
+      <div><label>Dwell time resolution [ns]</label>
+        <select id="m_tr"><option>50</option><option selected>100</option><option>200</option><option>400</option></select></div>
+      <div><label>Preset</label>
+        <select id="m_pre">
+          <option value="">—</option>
+          <option value="fibPt">FIB mill Pt/PtC (Ga+)</option>
+          <option value="ebid">EBID PtC deposit</option>
+          <option value="fibSi">FIB mill Si</option>
+        </select></div>
+    </div>
+    <div class="derived" id="m_derived"></div>
+  </fieldset>
+
+  <div class="subtabs" id="gentabs">
+    <button data-g="shape" class="on">Shapes</button>
+    <button data-g="text">Text</button>
+    <button data-g="image">Image</button>
+    <button data-g="stl">3D (STL)</button>
+  </div>
+
+  <fieldset id="g-shape">
+    <legend>Parametric 2.5D shape</legend>
+    <label>Shape</label>
+    <select id="s_type">
+      <option value="circle">Circle (flat)</option>
+      <option value="ring">Ring (flat)</option>
+      <option value="square">Rectangle (flat)</option>
+      <option value="dome">Dome (spherical sag)</option>
+      <option value="cone">Cone / frustum with slopes</option>
+      <option value="hole">Hole with chamfer</option>
+    </select>
+    <div class="row"><div><label id="s_l1">—</label><input type="number" step="any" id="s_v1" value="5"></div>
+      <div><label id="s_l2">—</label><input type="number" step="any" id="s_v2" value="1"></div></div>
+    <div class="row"><div><label id="s_l3">—</label><input type="number" step="any" id="s_v3" value="0"></div>
+      <div><label id="s_l4">—</label><input type="number" step="any" id="s_v4" value="0"></div></div>
+    <div class="hint" id="s_desc"></div>
+  </fieldset>
+
+  <fieldset id="g-text" style="display:none">
+    <legend>Text → 2D / 2.5D</legend>
+    <label>Text (newlines allowed)</label><textarea id="t_str" rows="2">FIB</textarea>
+    <div class="row">
+      <div><label>Font</label><select id="t_font"></select></div>
+      <div style="max-width:80px"><label>Style</label>
+        <select id="t_style"><option value="">reg</option><option value="b">bold</option><option value="i">italic</option><option value="bi">bold it</option></select></div>
+    </div>
+    <div class="row">
+      <div><label>Glyph height [µm]</label><input type="number" step="any" id="t_h" value="10"></div>
+      <div><label>Grid size [µm/px]</label><input type="number" step="any" id="t_px" value="0.05"></div>
+    </div>
+    <div class="row">
+      <div><label>Mode</label><select id="t_mode"><option value="2d">2D (uniform depth)</option><option value="25d">2.5D (bevel relief)</option></select></div>
+      <div><label>Edge threshold [0–255]</label><input type="number" step="1" id="t_thr" value="128" min="1" max="255"></div>
+    </div>
+    <div class="row">
+      <div><label>Depth / min [µm]</label><input type="number" step="any" id="t_d1" value="0.5"></div>
+      <div><label>Max depth (2.5D) [µm]</label><input type="number" step="any" id="t_d2" value="0.5"></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="t_inv">Invert (mill around the letters)</label>
+    <img id="t_thumb" class="thumb" style="display:none"></img>
+  </fieldset>
+
+  <fieldset id="g-image" style="display:none">
+    <legend>Image → 2D / 2.5D height map</legend>
+    <input type="file" id="i_file" accept="image/*">
+    <label>Grid resolution (long side)</label>
+    <select id="i_res"><option>64</option><option>128</option><option selected>256</option><option>512</option><option>1024</option></select>
+    <label>Clip low: <span class="k" id="i_loV">0</span><span style="float:right">clip high: <span class="k" id="i_hiV">255</span></span></label>
+    <input type="range" id="i_lo" min="0" max="255" value="0">
+    <input type="range" id="i_hi" min="0" max="255" value="255">
+    <div class="row"><button class="sec" id="i_auto">Auto clip (2–98%)</button>
+      <button class="sec" id="i_inv">Invert</button></div>
+    <div class="row">
+      <div><label>Mode</label><select id="i_mode"><option value="2d">2D binary (milled where bright)</option><option value="25d">2.5D height map</option></select></div>
+      <div><label>Feature size [µm]</label><input type="number" step="any" id="i_size" value="20"></div>
+    </div>
+    <div class="row">
+      <div><label>Depth / min [µm]</label><input type="number" step="any" id="i_d1" value="0.5"></div>
+      <div><label>Max depth (2.5D) [µm]</label><input type="number" step="any" id="i_d2" value="2"></div>
+    </div>
+    <img id="i_thumb" class="thumb" style="display:none"></img>
+    <div class="fileinfo" id="i_info"></div>
+  </fieldset>
+
+  <fieldset id="g-stl" style="display:none">
+    <legend>3D object (.stl) → 2.5D slice stack</legend>
+    <input type="file" id="o_file" accept=".stl">
+    <div class="hint">Units are assumed to be <b>µm</b>. The mesh is sliced horizontally into layers and emitted as one
+      pass per slice. Overhangs flatten: every solid slab along the beam axis in a column gets milled.</div>
+    <div class="fileinfo" id="o_info">No STL loaded.</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Write strategy</legend>
+    <div class="row">
+      <div><label>Layer thickness [µm]</label><input type="number" step="any" id="g_dz" value="0.05"></div>
+      <div><label>Scan pattern (shapes)</label>
+        <select id="g_scan"><option value="spiral">Spiral (2 handings — pyMPSG default)</option><option value="serp">Serpentine raster</option></select></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="g_io" checked>Spiral inside-out</label>
+    <button class="act" id="g_go">Generate streamfile</button>
+    <div class="err" id="g_err"></div>
+  </fieldset>
+  </div>
+
+  <div id="panel-view" style="display:none">
+    <fieldset>
+      <legend>Open streamfile (.str)</legend>
+      <input type="file" id="v_file" accept=".str,.txt,text/plain">
+      <div class="hint">…or drop any .str / image / .stl file onto the window.<br>
+      µm values shown for imported files assume the machine settings above (pixel size from zoom &amp; translation factor).</div>
+    </fieldset>
+    <div id="statsbox" style="display:none"></div>
+  </div>
+</div>
+
+<div id="main">
+  <div id="cvwrap">
+    <canvas id="cv"></canvas>
+    <div id="readout"></div>
+  </div>
+  <div id="bar">
+    <div class="grp" id="slicectl" style="display:none">
+      <span style="color:var(--tx2)">View</span>
+      <select id="v_mode" style="width:auto"><option value="total">cumulative depth</option><option value="upto">depth up to slice</option><option value="pass">single slice dwell</option></select>
+      <input type="range" id="v_slice" min="0" max="0" value="0">
+      <span id="v_sliceLbl" style="font-family:var(--mono);font-size:11px;min-width:70px"></span>
+    </div>
+    <div class="grp"><button class="sec" id="v_fit">Fit</button>
+      <button class="sec" id="v_save">Save PNG</button>
+      <button class="sec" id="v_dl" style="display:none">⬇ Download .str</button></div>
+    <div class="grp" style="margin-left:auto"><canvas id="profcv" width="260" height="64" style="width:260px;height:64px;border:1px solid var(--ln);border-radius:4px"></canvas></div>
+  </div>
+</div>
+</div>
+
+<script>
+"use strict";
+/* ===================================================================== */
+/*  CORE — pyMPSG port (no DOM; usable headless / node-testable)         */
+/* ===================================================================== */
+const DAC_MAX = 65536;
+const MAX_ENTRIES = 8e6;                 // streamfile split threshold (pyMPSG)
+
+function makeSetup(v){
+  const s={ mu:+v.mu, I_B:+v.I_B, ds:+v.ds, zoom:+v.zoom,
+            translation_factor:+v.tf, dacBits:(+v.bits|0)||16, timeRes:(+v.tr)|0,
+            base_time_res:100, max_dwelltime:2**18 };
+  if(!(s.mu>0)||!(s.I_B>0)||!(s.ds>0)||!(s.zoom>0)) throw new Error('machine setup: µ, I_B, ds, zoom must be > 0');
+  const muNs=(1e-3*s.mu)/2;              // µm³/(nA·ns)  — includes pyMPSG's magic /2
+  s.zeta=muNs*s.I_B/(s.ds*s.ds);         // µm/ns
+  s.depthToTime=1/(s.zeta*2);            // ns per µm
+  s.xRes=s.yRes=2**s.dacBits;
+  s.maxWidth=s.translation_factor/s.zoom;
+  s.pixelSize=s.maxWidth/s.xRes;
+  s.maxHeight=s.pixelSize*s.yRes;
+  if(s.timeRes%100===0){s.base_time_res=100;s.repetitions=s.timeRes/100;}
+  else if(s.timeRes%50===0){s.base_time_res=50;s.repetitions=s.timeRes/50;}
+  else if(s.timeRes%25===0){s.base_time_res=25;s.repetitions=s.timeRes/25;}
+  else {s.base_time_res=s.timeRes;s.repetitions=1;}
+  return s;
+}
+const depthToSteps=(s,um)=>Math.round(um*s.depthToTime/s.timeRes);
+const stepsToUm=(s,st)=>st*s.timeRes/s.depthToTime;
+const HALF=s=>Math.floor(s.xRes/2);
+const inWF=(s,xp,yp)=>xp>=0&&yp>=0&&xp<s.xRes&&yp<s.yRes;
+function posToPx(s,x,y){
+  return [Math.round(x/s.pixelSize)+HALF(s), Math.round(y/s.pixelSize)+HALF(s)];
+}
+function pxToPos(s,xp,yp){ return [(xp-HALF(s))*s.pixelSize,(yp-HALF(s))*s.pixelSize]; }
+
+/* depth map: dense grid of dwell-steps; cell (i,j) sits at px (ox+i*scale, oy+j*scale) */
+function makeDM(ox,oy,w,h,scale){ return {ox,oy,w,h,scale:scale||1,data:new Uint32Array(w*h)}; }
+const dmCellPx=(dm,i,j)=>[dm.ox+i*dm.scale, dm.oy+j*dm.scale];
+function dmMax(dm){let m=0;for(const v of dm.data)if(v>m)m=v;return m;}
+function dmTrim(dm){
+  let x0=dm.w,y0=dm.h,x1=-1,y1=-1;
+  for(let j=0;j<dm.h;j++)for(let i=0;i<dm.w;i++)
+    if(dm.data[j*dm.w+i]){if(i<x0)x0=i;if(i>x1)x1=i;if(j<y0)y0=j;if(j>y1)y1=j;}
+  if(x1<0)return null;
+  const w=x1-x0+1,h=y1-y0+1,d=new Uint32Array(w*h);
+  for(let j=0;j<h;j++)d.set(dm.data.subarray((y0+j)*dm.w+x0,(y0+j)*dm.w+x0+w),j*w);
+  return {ox:dm.ox+x0*dm.scale,oy:dm.oy+y0*dm.scale,w,h,scale:dm.scale,data:d};
+}
+function dmCentered(s,dm){
+  const offX=Math.round(HALF(s)-(dm.ox+((dm.w-1)*dm.scale)/2));
+  const offY=Math.round(HALF(s)-(dm.oy+((dm.h-1)*dm.scale)/2));
+  return {ox:dm.ox+offX,oy:dm.oy+offY,w:dm.w,h:dm.h,scale:dm.scale,data:dm.data};
+}
+
+/* ---- point scanners: lists of packed px coords (y*65536+x … use x*65536+y) ---- */
+function spiralUm(radius,step,insideOut,sign){ // port of pyMPSG helper.spiral (alpha=1); sign=±1 handedness
+  const a=step/(2*Math.PI),Tc=radius/a;
+  const K=Math.max(2,Math.ceil(0.5/(2*Math.PI)*(Tc*Math.sqrt(1+Tc*Tc)+Math.asinh(Tc))+4));
+  const xs=new Float64Array(K),ys=new Float64Array(K);let k=0,t=0;
+  while(t<Tc){
+    const r=insideOut?t:(Tc-t),th=sign*t;
+    xs[k]=r*Math.cos(th);ys[k]=r*Math.sin(th);
+    t+=2*Math.PI/Math.sqrt(1+t*t);k++;
+  }
+  for(let i=0;i<k;i++){xs[i]*=a;ys[i]*=a;}
+  return [xs.subarray(0,k),ys.subarray(0,k)];
+}
+function scanSpiral(s,cx,cy,radius,insideOut){
+  const out=[];let skipped=0;
+  for(const sign of [1,-1]){                  // both handings (pyMPSG alternating_handingness)
+    const [xs,ys]=spiralUm(radius,Math.SQRT2*s.ds,insideOut,sign);
+    for(let i=0;i<xs.length;i++){
+      const [xp,yp]=posToPx(s,xs[i]+cx,ys[i]+cy);
+      if(!inWF(s,xp,yp)){skipped++;continue;}
+      out.push(xp*DAC_MAX+yp);
+    }
+  }
+  if(skipped)throw new Error(`pattern exceeds write field (${skipped} scan points outside — lower zoom / shrink pattern)`);
+  return out;
+}
+function scanSerp(s,cx,cy,w,h){               // serpentine over µm extent, step ds (pyMPSG SquareGrid-style)
+  const mx=Math.floor(w/(2*s.ds))*s.ds,my=Math.floor(h/(2*s.ds))*s.ds;
+  const nx=Math.round(2*mx/s.ds),ny=Math.round(2*my/s.ds),out=[];
+  for(let j=0;j<=ny;j++){
+    const y=cy-my+j*s.ds;
+    for(let i=0;i<=nx;i++){
+      const ii=(j%2===0)?i:(nx-i);
+      const [xp,yp]=posToPx(s,cx-mx+ii*s.ds,y);
+      if(!inWF(s,xp,yp))continue;
+      out.push(xp*DAC_MAX+yp);
+    }
+  }
+  return out;
+}
+function scanCells(s,dm){                     // serpentine over every depth-map cell (bitmap modes)
+  const out=[];
+  for(let j=0;j<dm.h;j++){
+    for(let ii=0;ii<dm.w;ii++){
+      const i=(j%2===0)?ii:(dm.w-1-ii);
+      const [x,y]=dmCellPx(dm,i,j);
+      if(!inWF(s,x,y))throw new Error('pattern exceeds write field');
+      out.push(x*DAC_MAX+y);
+    }
+  }
+  return out;
+}
+
+/* ---- StreamGenerator port.
+   Mode A (dm):    per-pixel total steps, layered planing with clamping (exactly pyMPSG).
+   Mode B (perLayer Map pk->Uint32Array(nL)): explicit per-layer dwell (STL slices, bitmaps). */
+function generateStream(s,dm,scan,layerSteps,perLayer,nLayers){
+  const D=[],X=[],Y=[],L=[];let totalSteps=0,nUniq=0;
+  const seen=perLayer?null:new Set();
+  const nL=nLayers??Math.ceil(dmMax(dm)/layerSteps);
+  if(!(nL>0))throw new Error('depth map is empty — nothing to write');
+  for(let i=0;i<nL;i++){
+    for(let k=0;k<scan.length;k++){
+      const pk=scan[k],x=(pk/DAC_MAX)|0,y=pk%DAC_MAX;
+      let d=0;
+      if(perLayer){const pl=perLayer.get(pk);d=pl?pl[i]:0;}
+      else{
+        const col=x-dm.ox,row=y-dm.oy;
+        if(col>=0&&row>=0&&col<dm.w&&row<dm.h){
+          const rem=dm.data[row*dm.w+col]-i*layerSteps;
+          d=rem>0?(rem<layerSteps?rem:layerSteps):0;
+        }
+      }
+      if(d>0){D.push(d);X.push(x);Y.push(y);L.push(i);totalSteps+=d;
+        if(!perLayer){if(!seen.has(pk)){seen.add(pk);nUniq++;}}else nUniq++;}
+    }
+  }
+  if(perLayer)nUniq=perLayer.size;
+  return {D,X,Y,layerOf:L,nLayers:nL,totalSteps,uniqPx:nUniq};
+}
+
+/* ---- stream object <-> text ---- */
+function makeStream(name,s,gen){
+  return {name,dacBits:s.dacBits,timeRes:s.timeRes,repetitions:s.repetitions,
+          D:gen.D,X:gen.X,Y:gen.Y,layerOf:gen.layerOf,nLayers:gen.nLayers,
+          commands:[],notes:[],waitsNs:0};
+}
+const streamParts=st=>Math.max(1,Math.ceil(st.D.length/MAX_ENTRIES));
+function streamTextPart(st,part){
+  const off=part*MAX_ENTRIES,n=Math.min(MAX_ENTRIES,st.D.length-off);
+  let s=`s${st.dacBits}`+(st.timeRes!==100?`,${st.timeRes}ns`:'')+`\n${st.repetitions}\n${n}\n`;
+  const rows=new Array(n);
+  for(let i=0;i<n;i++){const j=off+i;rows[i]=st.D[j]+' '+st.X[j]+' '+st.Y[j];}
+  return s+rows.join('\n')+' 0\n';
+}
+
+/* ---- lenient .str parser ---- */
+function parseStream(text,name){
+  const lines=text.split(/\r?\n/);
+  while(lines.length&&!lines[lines.length-1].trim())lines.pop();
+  const tailNonEmpty=li=>{let n=0;for(let k=li+1;k<lines.length;k++)if(lines[k].trim())n++;return n;};
+  const st={name,dacBits:16,timeRes:100,repetitions:1,D:[],X:[],Y:[],layerOf:null,nLayers:null,
+            commands:[],notes:[],waitsNs:0,declaredN:null};
+  let li=0;
+  while(li<lines.length&&!lines[li].trim())li++;
+  const hm=(lines[li]||'').trim().toLowerCase().match(/^s(\d+)(?:\s*,\s*(\d+)\s*ns)?/);
+  if(hm){st.dacBits=+hm[1];if(hm[2])st.timeRes=+hm[2];li++;}
+  else st.notes.push('no "s<bits>" header found — assuming s16');
+  while(li<lines.length&&!lines[li].trim())li++;
+  st.repetitions=parseInt(lines[li])||1;li++;
+  let sawN=false;
+  for(;li<lines.length;li++){
+    const ln=lines[li].trim();
+    if(!ln)continue;
+    const c0=ln[0].toLowerCase();
+    if(ln==='0'){if(li<lines.length-1)st.notes.push(`terminator "0" at line ${li+1}; ${lines.length-1-li} lines ignored after`);break;}
+    if(c0==='#'||ln.startsWith('//')){st.notes.push('comment L'+(li+1)+': '+ln);continue;}
+    const a=ln.split(/[\s,]+/);
+    const num=a.length<=4&&a.every(q=>/^\d+$/.test(q));
+    if(num){
+      // first lone number = declared instruction count
+      if(!sawN&&a.length===1){st.declaredN=+a[0];sawN=true;continue;}
+      if(a.length===3||(a.length===4&&a[3]==='0')){    // "dwell x y" (pyMPSG puts final 0 on same line)
+        st.D.push(+a[0]);st.X.push(+a[1]);st.Y.push(+a[2]);
+        if(a.length===4){if(li<lines.length-1)st.notes.push(`terminator "0" at line ${li+1}; ${lines.length-1-li} lines ignored after`);break;}
+        continue;
+      }
+    }
+    if(c0==='w'&&a.length===2){st.waitsNs+=+a[1]||0;st.commands.push(ln);continue;}
+    if(c0==='m'&&a.length===3){st.commands.push(ln);continue;}   // move (no dwell)
+    if(c0==='x'&&a.length===2){st.commands.push(ln);continue;}
+    if(c0==='y'&&a.length===2){st.commands.push(ln);continue;}
+    if(c0==='h'&&a.length===1){st.commands.push(ln);continue;}   // hold
+    if(c0==='o'&&a.length===1){st.commands.push(ln);continue;}   // beam on/off
+    st.notes.push('unparsed L'+(li+1)+': '+ln);
+  }
+  if(st.declaredN!=null&&st.declaredN!==st.D.length)
+    st.notes.push(`header declares N=${st.declaredN}, found ${st.D.length} dwell instructions`);
+  if(st.D.length===0)throw new Error('no dwell instructions ("dwell x y" triples) found in file');
+  return st;
+}
+
+/* ---- analysis: bbox, slices, totals ---- */
+function analyzeStream(st){
+  const N=st.D.length;
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity,total=0,maxD=0;
+  let passOf,nPass;
+  if(st.layerOf){passOf=st.layerOf;nPass=st.nLayers||1;}
+  else{
+    passOf=new Int32Array(N);nPass=1;
+    const cur=new Set();
+    for(let i=0;i<N;i++){
+      const pk=st.X[i]*DAC_MAX+st.Y[i];
+      if(cur.has(pk)){nPass++;cur.clear();}
+      cur.add(pk);passOf[i]=nPass-1;
+    }
+  }
+  const depth=new Map();
+  for(let i=0;i<N;i++){
+    const x=st.X[i],y=st.Y[i],d=st.D[i];
+    if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;
+    total+=d;if(d>maxD)maxD=d;
+    const pk=x*DAC_MAX+y;
+    depth.set(pk,(depth.get(pk)||0)+d);
+  }
+  let deepest=0;for(const v of depth.values())if(v>deepest)deepest=v;
+  return {N,minX,minY,maxX,maxY,total,maxD,deepest,nPass,passOf,uniq:depth.size};
+}
+
+/* ---- viridis colormap ---- */
+const CMAP=[[68,1,84],[71,44,122],[59,81,139],[44,113,142],[33,144,141],[39,173,129],[92,200,99],[170,220,50],[253,231,37]];
+function cmap(t){t=t<0?0:t>1?1:t;const f=t*(CMAP.length-1),i=Math.min(CMAP.length-2,f|0),u=f-i,a=CMAP[i],b=CMAP[i+1];
+  return [a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u];}
+
+/* ---- parametric depth mappers (µm, centered at origin) ---- */
+/* NOTE: strict inequalities match pyMPSG's depthmappers exactly (r_i < r < r_o —
+   pixels exactly on a boundary, incl. the center of Circle/Cone, get zero depth). */
+const SHAPES={
+  circle:{labels:['Radius r [µm]','Depth [µm]','—','—'],
+    q:(p,x,y)=>{const r=Math.hypot(x,y);return (r>0&&r<p[0])?p[1]:0;}, extent:p=>p[0]},
+  ring:{labels:['Inner radius [µm]','Outer radius [µm]','Depth [µm]','—'],
+    q:(p,x,y)=>{const r=Math.hypot(x,y);return (r>p[0]&&r<p[1])?p[2]:0;}, extent:p=>p[1]},
+  square:{labels:['Width [µm]','Height [µm]','Depth [µm]','—'],
+    q:(p,x,y)=>(Math.abs(x)<p[0]/2&&Math.abs(y)<p[1]/2)?p[2]:0, extent:p=>Math.hypot(p[0]/2,p[1]/2)},
+  dome:{labels:['Sphere radius r [µm]','—','—','—'],
+    q:(p,x,y)=>{const r=Math.hypot(x,y);return r<=p[0]?p[0]-Math.sqrt(p[0]*p[0]-r*r):0;}, extent:p=>p[0]},
+  cone:{labels:['Tip radius r_i [µm]','Flat-top span [µm]','Slope span [µm]','Depth [µm]'],
+    q:(p,x,y)=>{const r=Math.hypot(x,y);
+      if(p[0]>0&&r>0&&r<p[0])return p[3]*(1-r/p[0]);
+      if(r>p[0]&&r<p[0]+p[1])return p[3];
+      if(p[2]>0&&r>p[0]+p[1]&&r<p[0]+p[1]+p[2])return p[3]*(1-(r-p[0]-p[1])/p[2]);
+      return 0;}, extent:p=>p[0]+p[1]+p[2]},
+  hole:{labels:['Hole radius [µm]','Depth [µm]','Chamfer span [µm]','Chamfer depth [µm]'],
+    q:(p,x,y)=>{const r=Math.hypot(x,y);
+      if(r>0&&r<p[0])return p[1];
+      if(p[2]>0&&r>p[0]&&r<p[0]+p[2])return Math.max(0,p[3]*(1-(r-p[0])/p[2]));
+      return 0;}, extent:p=>p[0]+Math.max(p[2],0)},
+};
+function buildShapeDM(s,type,p){
+  const S=SHAPES[type],R=S.extent(p);
+  const [x0,y0]=posToPx(s,-R,-R),[x1,y1]=posToPx(s,R,R);
+  if(!inWF(s,x0,y0)||!inWF(s,x1,y1))throw new Error('shape exceeds write field');
+  const dm=makeDM(x0,y0,x1-x0+1,y1-y0+1,1);
+  for(let j=0;j<dm.h;j++)for(let i=0;i<dm.w;i++){
+    const [x,y]=pxToPos(s,dm.ox+i,dm.oy+j);
+    const v=S.q(p,x,y);
+    if(v>0)dm.data[j*dm.w+i]=depthToSteps(s,v);
+  }
+  if(dmMax(dm)===0)throw new Error('shape has zero depth everywhere (depth below depth resolution?)');
+  return {dm,extentR:R};
+}
+
+/* ---- chamfer 3:4 distance transform (for 2.5D text bevels) ---- */
+function chamferDT(mask,w,h){
+  const BIG=1e6,d=new Float64Array(w*h);
+  for(let i=0;i<w*h;i++)d[i]=mask[i]?BIG:0;
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const k=j*w+i;if(!mask[k])continue;let v=d[k];
+    if(i>0)v=Math.min(v,d[k-1]+4);
+    if(j>0)v=Math.min(v,d[k-w]+4);
+    if(i>0&&j>0)v=Math.min(v,d[k-w-1]+5);
+    if(i<w-1&&j>0)v=Math.min(v,d[k-w+1]+5);
+    d[k]=v;}
+  for(let j=h-1;j>=0;j--)for(let i=w-1;i>=0;i--){const k=j*w+i;if(!mask[k])continue;let v=d[k];
+    if(i<w-1)v=Math.min(v,d[k+1]+4);
+    if(j<h-1)v=Math.min(v,d[k+w]+4);
+    if(i<w-1&&j<h-1)v=Math.min(v,d[k+w+1]+5);
+    if(i>0&&j<h-1)v=Math.min(v,d[k+w-1]+5);
+    d[k]=v;}
+  for(let i=0;i<w*h;i++)d[i]/=4;
+  return d;
+}
+
+/* per-layer arrays from total-step depth map (bitmap modes) */
+function perLayerFromDM(dm,layerSteps){
+  const nL=Math.ceil(dmMax(dm)/layerSteps);
+  const m=new Map();
+  for(let j=0;j<dm.h;j++)for(let i=0;i<dm.w;i++){
+    const tot=dm.data[j*dm.w+i];if(!tot)continue;
+    const [x,y]=dmCellPx(dm,i,j);
+    const arr=new Uint32Array(nL);
+    for(let k=0;k<nL;k++){const rem=tot-k*layerSteps;arr[k]=rem>0?Math.min(rem,layerSteps):0;}
+    m.set(x*DAC_MAX+y,arr);
+  }
+  return {perLayer:m,nLayers:nL};
+}
+
+/* ---- STL ---- */
+function parseSTL(buf){
+  const dv=new DataView(buf);
+  const tris=[];
+  let ascii=false;
+  if(buf.byteLength>=84){
+    const n=dv.getUint32(80,true);
+    if(84+n*50!==buf.byteLength)ascii=true;
+    else{let o=84;
+      for(let i=0;i<n;i++){const t=new Float64Array(9);
+        for(let k=0;k<9;k++)t[k]=dv.getFloat32(o+12+k*4,true);
+        tris.push(t);o+=50;}}
+  }else ascii=true;
+  if(ascii){
+    const txt=new TextDecoder().decode(buf);
+    const re=/vertex\s+([-\d.eE+]+)\s+([-\d.eE+]+)\s+([-\d.eE+]+)/g;let m,cur=[];
+    while((m=re.exec(txt))){cur.push(+m[1],+m[2],+m[3]);if(cur.length===9){tris.push(Float64Array.from(cur));cur=[];}}
+  }
+  if(!tris.length)throw new Error('no triangles found in STL');
+  let zmin=Infinity,zmax=-Infinity,xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
+  for(const t of tris)for(let k=0;k<3;k++){
+    const x=t[k*3],y=t[k*3+1],z=t[k*3+2];
+    if(x<xmin)xmin=x;if(x>xmax)xmax=x;if(y<ymin)ymin=y;if(y>ymax)ymax=y;if(z<zmin)zmin=z;if(z>zmax)zmax=z;}
+  return {tris,n:tris.length,zmin,zmax,xmin,xmax,ymin,ymax};
+}
+function stlSlice(mesh,z){                 // segments [x1,y1,x2,y2] of mesh ∩ plane z
+  const segs=[];
+  for(const t of mesh.tris){
+    const zs=[t[2],t[5],t[8]],ab=[zs[0]>z,zs[1]>z,zs[2]>z];
+    const na=(ab[0]?1:0)+(ab[1]?1:0)+(ab[2]?1:0);
+    if(na===0||na===3)continue;
+    const pts=[];
+    for(const [a,b] of [[0,1],[1,2],[2,0]]){
+      if(ab[a]!==ab[b]){
+        const f=(z-zs[a])/(zs[b]-zs[a]);
+        pts.push(t[a*3]+(t[b*3]-t[a*3])*f, t[a*3+1]+(t[b*3+1]-t[a*3+1])*f);
+      }
+    }
+    if(pts.length===4)segs.push(pts);
+  }
+  return segs;
+}
+/* rasterize slices → per-pixel runs of covered slices → per-layer dwell maps */
+function buildSTLDM(s,mesh,dz){
+  const [bx0,by0]=posToPx(s,mesh.xmin,mesh.ymin),[bx1,by1]=posToPx(s,mesh.xmax,mesh.ymax);
+  if(!inWF(s,bx0,by0)||!inWF(s,bx1,by1))throw new Error('mesh exceeds write field');
+  const scale=Math.max(1,Math.round(s.ds/s.pixelSize));     // raster cell ≈ beam step
+  const W=Math.floor((bx1-bx0)/scale)+1,H=Math.floor((by1-by0)/scale)+1;
+  const nz=Math.max(1,Math.ceil((mesh.zmax-mesh.zmin)/dz));
+  const effDz=(mesh.zmax-mesh.zmin)/nz;
+  if(W*H*nz>2.4e7)throw new Error(`too many raster×slice cells (${W}×${H}×${nz}) — increase ds or layer thickness`);
+  const dm=makeDM(bx0,by0,W,H,scale);
+  const fullSteps=depthToSteps(s,effDz);
+  if(fullSteps<=0)throw new Error('layer thickness below depth resolution');
+  const segsBySlice=[];
+  for(let k=0;k<nz;k++)segsBySlice.push(stlSlice(mesh,mesh.zmax-(k+0.5)*effDz));
+  const perLayer=new Map(),covRow=new Uint8Array(W*nz);
+  for(let j=0;j<H;j++){
+    const yU=(by0+j*scale-HALF(s))*s.pixelSize;
+    covRow.fill(0);
+    for(let k=0;k<nz;k++){
+      const xs=[];
+      for(const g of segsBySlice[k]){
+        const [x1g,y1g,x2g,y2g]=g;
+        if((y1g>yU)!==(y2g>yU)){
+          const f=(yU-y1g)/(y2g-y1g);
+          xs.push(x1g+(x2g-x1g)*f);
+        }
+      }
+      if(!xs.length)continue;
+      xs.sort((a,b)=>a-b);
+      for(let q=0;q+1<xs.length;q+=2){
+        const ca=(xs[q]-mesh.xmin)/s.pixelSize,cb=(xs[q+1]-mesh.xmin)/s.pixelSize;
+        const i0=Math.max(0,Math.floor(ca/scale)),i1=Math.min(W-1,Math.floor(cb/scale));
+        for(let i=i0;i<=i1;i++)covRow[i*nz+k]=1;
+      }
+    }
+    for(let i=0;i<W;i++){
+      let runStart=-1,arr=null;
+      for(let k=0;k<=nz;k++){
+        if(k<nz&&covRow[i*nz+k])
+          {if(runStart<0)runStart=k;continue;}
+        if(runStart>=0){
+          if(!arr)arr=new Uint32Array(nz);
+          const runLen=k-runStart;
+          for(let q=k-1;q>=runStart;q--)arr[q]=fullSteps;
+          if(runLen>1){                 // top & bottom slab are on average half-covered
+            arr[runStart]=Math.round(fullSteps*0.5);
+            arr[k-1]=Math.round(fullSteps*0.5);
+          }
+          runStart=-1;
+        }
+      }
+      if(!arr)continue;
+      let sum=0;for(let k=0;k<nz;k++)sum+=arr[k];
+      if(sum<=0)continue;
+      dm.data[j*W+i]=sum;
+      const [x,y]=dmCellPx(dm,i,j);
+      perLayer.set(x*DAC_MAX+y,arr);
+    }
+  }
+  if(perLayer.size===0)throw new Error('mesh produced no coverage — STL units assumed µm; check size vs zoom');
+  return {dm,perLayer,nLayers:nz,effDz};
+}
+
+/* ---- node test hook ---- */
+if(typeof document==='undefined'){
+  globalThis.CORE={makeSetup,depthToSteps,stepsToUm,posToPx,pxToPos,makeDM,dmTrim,dmMax,scanSpiral,
+    scanSerp,scanCells,generateStream,makeStream,streamTextPart,streamParts,parseStream,analyzeStream,
+    buildShapeDM,perLayerFromDM,SHAPES,parseSTL,stlSlice,buildSTLDM,chamferDT,MAX_ENTRIES};
+}
+</script>
+<script>
+/* ===================================================================== */
+/*  UI                                                                   */
+/* ===================================================================== */
+const $=id=>document.getElementById(id);
+const FONTS=['Arial','Arial Black','Verdana','Trebuchet MS','Tahoma','Georgia','Times New Roman',
+             'Courier New','Impact','Menlo','cursive','fantasy'];
+$('t_font').innerHTML=FONTS.map(f=>`<option${f==='Arial'?' selected':''}>${f}</option>`).join('');
+
+let machine=makeSetup(readMachine());
+function readMachine(){return{mu:$('m_mu').value,I_B:$('m_IB').value,ds:$('m_ds').value,
+  zoom:$('m_zoom').value,tf:$('m_tf').value,bits:$('m_bits').value,tr:$('m_tr').value};}
+function updMachine(){
+  try{machine=makeSetup(readMachine());}catch(e){$('m_derived').textContent='⚠ '+e.message;return;}
+  const s=machine;
+  $('m_derived').textContent=
+`pixel size  ${(s.pixelSize*1e3).toFixed(2)} nm    field  ${s.maxWidth.toFixed(1)}×${s.maxHeight.toFixed(1)} µm
+depth res   ${(stepsToUm(s,1)*1e3).toFixed(1)} nm      reps   ${s.repetitions} @ ${s.timeRes} ns
+rate        ${(1e3/s.depthToTime).toFixed(3)} µm/s @ ${s.I_B} nA   (max layer ${stepsToUm(s,s.max_dwelltime).toFixed(1)} µm)`;
+  if(stream)renderStats();
+}
+['m_IB','m_mu','m_ds','m_zoom','m_tf','m_bits','m_tr'].forEach(id=>$(id).addEventListener('change',updMachine));
+$('m_pre').addEventListener('change',e=>{
+  const p={fibPt:['7.5e-6','9.4','0.1'],ebid:['2.6e-3','60','0.05'],fibSi:['1.6e-5','9.4','0.1']}[e.target.value];
+  if(p){$('m_mu').value=p[0];$('m_IB').value=p[1];$('m_ds').value=p[2];updMachine();}
+});
+
+for(const b of document.querySelectorAll('#maintabs button'))
+  b.onclick=()=>{document.querySelectorAll('#maintabs button').forEach(x=>x.classList.toggle('on',x===b));
+    $('panel-gen').style.display=b.dataset.tab==='gen'?'':'none';
+    $('panel-view').style.display=b.dataset.tab==='view'?'':'none';};
+for(const b of document.querySelectorAll('#gentabs button'))
+  b.onclick=()=>{document.querySelectorAll('#gentabs button').forEach(x=>x.classList.toggle('on',x===b));
+    for(const g of ['shape','text','image','stl'])$('g-'+g).style.display=b.dataset.g===g?'':'none';};
+
+function shapeLabels(){
+  const L=SHAPES[$('s_type').value].labels;
+  $('s_l1').textContent=L[0];$('s_l2').textContent=L[1];$('s_l3').textContent=L[2];$('s_l4').textContent=L[3];
+  $('s_desc').textContent={circle:'Flat circular well / deposition pad.',
+    ring:'Flat annulus.',square:'Flat rectangle.',
+    dome:'Spherical cap: depth(ρ)=r−√(r²−ρ²). With EBID this writes a bump (SIL-style).',
+    cone:'r<r_i: inverted ramp (plug); r_i..r_i+flat: full depth; then slope to zero.',
+    hole:'Cylindrical hole with outward chamfer.'}[$('s_type').value];
+}
+$('s_type').addEventListener('change',shapeLabels);shapeLabels();
+
+/* ---------- image panel ---------- */
+let imgSrc=null,imgInv=false;
+$('i_file').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const url=URL.createObjectURL(f);
+  const im=new Image();await new Promise(r=>im.onload=r);URL.revokeObjectURL(url);
+  imgSrc=im;$('i_info').textContent=`${f.name} — ${im.naturalWidth}×${im.naturalHeight}px`;
+  imgInv=false;imgThumb();
+});
+$('i_inv').onclick=()=>{imgInv=!imgInv;$('i_inv').textContent=imgInv?'Inverted ✓':'Invert';imgThumb();};
+$('i_auto').onclick=()=>{if(!imgSrc)return;const g=imgGray(96);
+  const h=new Uint32Array(256);for(const v of g)h[v]++;
+  const n=g.length;let c=0,lo=0;for(let v=0;v<256&&c<0.02*n;v++){c+=h[v];lo=v;}
+  c=0;let hi=255;for(let v=255;v>=0&&c<0.02*n;v--){c+=h[v];hi=v;}
+  $('i_lo').value=lo;$('i_hi').value=Math.max(hi,lo+1);imgThumb();};
+$('i_lo').addEventListener('input',imgThumb);$('i_hi').addEventListener('input',imgThumb);
+$('i_mode').addEventListener('change',imgThumb);
+function imgCanvas(N){const w0=imgSrc.naturalWidth,h0=imgSrc.naturalHeight;
+  const c=document.createElement('canvas');
+  if(w0>=h0){c.width=N;c.height=Math.max(1,Math.round(N*h0/w0));}
+  else{c.height=N;c.width=Math.max(1,Math.round(N*w0/h0));}
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(imgSrc,0,0,c.width,c.height);return g;}
+function imgGray(N){const g=imgCanvas(N);const d=g.getImageData(0,0,g.canvas.width,g.canvas.height).data;
+  const out=new Uint8Array(d.length/4);
+  for(let i=0;i<out.length;i++)out[i]=(d[4*i]*0.299+d[4*i+1]*0.587+d[4*i+2]*0.114)|0;
+  return out;}
+function imgRemap(){const N=+$('i_res').value,g=imgCanvas(N);
+  const w=g.canvas.width,h=g.canvas.height,d=g.getImageData(0,0,w,h).data;
+  const lo=+$('i_lo').value,hi=Math.max(+$('i_hi').value,lo+1);
+  const t=new Float64Array(w*h);
+  for(let i=0;i<w*h;i++){const gr=d[4*i]*0.299+d[4*i+1]*0.587+d[4*i+2]*0.114;
+    let v=(gr-lo)/(hi-lo);if(v<0)v=0;if(v>1)v=1;if(imgInv)v=1-v;t[i]=v;}
+  return {t,w,h};}
+function imgThumb(){$('i_loV').textContent=$('i_lo').value;$('i_hiV').textContent=$('i_hi').value;
+  if(!imgSrc){$('i_thumb').style.display='none';return;}
+  const {t,w,h}=imgRemap(),bin=$('i_mode').value==='2d';
+  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+  const im=g.createImageData(w,h);
+  for(let i=0;i<w*h;i++){const v=bin?(t[i]>=0.5?1:0):t[i];const col=cmap(v);
+    im.data[4*i]=col[0];im.data[4*i+1]=col[1];im.data[4*i+2]=col[2];im.data[4*i+3]=255;}
+  g.putImageData(im,0,0);
+  $('i_thumb').src=c.toDataURL();$('i_thumb').style.display='';}
+
+/* ---------- STL panel ---------- */
+let mesh=null;
+async function loadMesh(f){
+  try{mesh=parseSTL(await f.arrayBuffer());
+    $('o_info').textContent=`${f.name}: ${mesh.n} tris · bbox ${(mesh.xmax-mesh.xmin).toFixed(1)}×${(mesh.ymax-mesh.ymin).toFixed(1)}×${(mesh.zmax-mesh.zmin).toFixed(2)} µm`;
+  }catch(err){mesh=null;$('o_info').textContent='⚠ '+err.message;}
+}
+$('o_file').addEventListener('change',e=>{const f=e.target.files[0];if(f)loadMesh(f);});
+
+/* ---------- generate ---------- */
+let stream=null,analysis=null;
+$('g_go').addEventListener('click',()=>{
+  $('g_err').textContent='';
+  try{
+    const s=machine,dz=+$('g_dz').value;
+    if(!(dz>0))throw new Error('layer thickness must be > 0');
+    const layerSteps=depthToSteps(s,dz);
+    if(layerSteps<=0)throw new Error(`layer ${dz}µm below depth resolution (${(stepsToUm(s,1)*1e3).toFixed(1)}nm)`);
+    if(layerSteps>s.max_dwelltime)throw new Error(`layer ${dz}µm > max dwell (${stepsToUm(s,s.max_dwelltime).toFixed(2)}µm)`);
+    const mode=document.querySelector('#gentabs button.on').dataset.g;
+    let dm,scan=null,perLayer=null,nL=null;
+    if(mode==='shape'){
+      const p=[+$('s_v1').value,+$('s_v2').value,+$('s_v3').value,+$('s_v4').value];
+      const r=buildShapeDM(s,$('s_type').value,p);dm=r.dm;
+      scan=$('g_scan').value==='spiral'
+        ?scanSpiral(s,0,0,r.extentR,$('g_io').checked)
+        :scanSerp(s,0,0,2*r.extentR,2*r.extentR);
+    }else if(mode==='text'){
+      const r=buildTextDM(s);dm=r.dm;
+    }else if(mode==='image'){
+      if(!imgSrc)throw new Error('load an image first');
+      const r=buildImageDM(s);dm=r.dm;
+    }else{
+      if(!mesh)throw new Error('load an STL first');
+      const r=buildSTLDM(s,mesh,dz);dm=r.dm;perLayer=r.perLayer;nL=r.nLayers;
+    }
+    if(perLayer==null){const pl=perLayerFromDM(dm,layerSteps);perLayer=pl.perLayer;nL=pl.nLayers;}
+    if(!scan)scan=scanCells(s,dm);
+    const gen=generateStream(s,dm,scan,layerSteps,perLayer,nL);
+    if(gen.D.length===0)throw new Error('0 instructions — every depth below depth resolution');
+    stream=makeStream('stream',s,gen);
+    analysis=analyzeStream(stream);
+    showStream(stream);
+    $('v_dl').style.display='';
+  }catch(e){$('g_err').textContent='⚠ '+e.message;}
+});
+
+function buildTextDM(s){
+  const txt=$('t_str').value||'ABC';
+  const gridUm=+$('t_px').value;
+  if(!(gridUm>0))throw new Error('bad grid size');
+  const scale=Math.max(1,Math.round(gridUm/s.pixelSize));
+  if(scale===1&&gridUm<s.pixelSize*2)console.warn('grid size below pixel size — clamped to pixel grid');
+  const H=Math.max(4,Math.round((+$('t_h').value)/(scale*s.pixelSize)));
+  const sty=$('t_style').value;
+  const fontStr=`${sty.includes('i')?'italic ':''}${sty.includes('b')?'bold ':''}${H}px "${$('t_font').value}"`;
+  const lines=txt.split('\n');
+  const c=document.createElement('canvas');const g=c.getContext('2d',{willReadFrequently:true});
+  g.font=fontStr;
+  const mets=lines.map(L=>g.measureText(L));
+  const asc=Math.max(...mets.map(m=>m.actualBoundingBoxAscent),0)||H*0.72;
+  const desc=Math.max(...mets.map(m=>m.actualBoundingBoxDescent),0)||H*0.26;
+  const lineH=Math.ceil(asc+desc)+4;
+  const w=Math.ceil(Math.max(...mets.map(m=>m.width)))+4,h=lineH*lines.length+2;
+  c.width=w;c.height=h;g.font=fontStr;g.textBaseline='alphabetic';g.fillStyle='#fff';
+  lines.forEach((L,i)=>g.fillText(L,2,i*lineH+Math.ceil(asc)+2));
+  const d=g.getImageData(0,0,w,h).data;
+  const thr=+$('t_thr').value;
+  const mask=new Uint8Array(w*h);let nz=0;
+  for(let i=0;i<w*h;i++){mask[i]=d[4*i+3]>=thr?1:0;nz+=mask[i];}
+  if(!nz)throw new Error('text rendered empty');
+  if($('t_inv').checked)for(let i=0;i<w*h;i++)mask[i]^=1;
+  const bevel=$('t_mode').value==='25d';
+  const d1=+$('t_d1').value,d2=bevel?+$('t_d2').value:d1;
+  const dist=bevel?chamferDT(mask,w,h):null;
+  let maxD=0;if(dist)for(const v of dist)if(v>maxD)maxD=v;
+  const dm=makeDM(0,0,w,h,scale);
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    if(!mask[j*w+i])continue;
+    const stp=bevel?depthToSteps(s,d1+(d2-d1)*(maxD?dist[j*w+i]/maxD:1))
+                   :depthToSteps(s,d1);
+    if(stp>0)dm.data[(h-1-j)*w+i]=stp;       // flip: canvas rows top→bottom, stream y up
+  }
+  const trimmed=dmTrim(dm);
+  if(!trimmed)throw new Error('empty after depth conversion — increase depths');
+  const dm2=dmCentered(s,trimmed);
+  // thumbnail
+  const c2=document.createElement('canvas');c2.width=w;c2.height=h;const g2=c2.getContext('2d');
+  const im2=g2.createImageData(w,h);
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const v=dm.data[(h-1-j)*w+i],o=(j*w+i)*4;
+    if(v>0){const col=cmap(dist?dist[j*w+i]/(maxD||1):1);
+      im2.data[o]=col[0];im2.data[o+1]=col[1];im2.data[o+2]=col[2];}
+    im2.data[o+3]=255;}
+  g2.putImageData(im2,0,0);
+  $('t_thumb').src=c2.toDataURL();$('t_thumb').style.display='';
+  return {dm:dm2};
+}
+function buildImageDM(s){
+  const {t,w,h}=imgRemap();
+  const sizeUm=+$('i_size').value;
+  if(!(sizeUm>0))throw new Error('bad feature size');
+  const scale=Math.max(1,Math.round((sizeUm/Math.max(w,h))/s.pixelSize));
+  const bin=$('i_mode').value==='2d';
+  const d1=+$('i_d1').value,d2=bin?d1:+$('i_d2').value;
+  const dm=makeDM(0,0,w,h,scale);
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const v=t[(h-1-j)*w+i];if(v<=0)continue;
+    const stp=bin?(v>=0.5?depthToSteps(s,d1):0):depthToSteps(s,d1+(d2-d1)*v);
+    if(stp>0)dm.data[j*w+i]=stp;
+  }
+  const trimmed=dmTrim(dm);
+  if(!trimmed)throw new Error('nothing above the clip level — adjust clipping or invert');
+  return {dm:dmCentered(s,trimmed)};
+}
+
+/* ---------- viewer ---------- */
+const cv=$('cv'),g2=cv.getContext('2d');
+let view={zoom:1,ox:0,oy:0},grid=null,hover=null;
+const DENSE_CAP=4e6;
+function resize(){const r=cv.parentElement.getBoundingClientRect();
+  if(cv.width!==r.width||cv.height!==r.height){cv.width=Math.round(r.width);cv.height=Math.round(r.height);}
+  draw();}
+new ResizeObserver(resize).observe(cv.parentElement);
+function sx(col,w){return view.ox+(col+0.5-w/2)*view.zoom;}
+function sy(row,h){return view.oy+(row+0.5-h/2)*view.zoom;}
+function computeGrid(mode,k){
+  if(!stream||!analysis)return;
+  const {minX,minY,maxX,maxY}=analysis;
+  const w=maxX-minX+1,h=maxY-minY+1,pass=analysis.passOf;
+  if(w*h>DENSE_CAP){
+    grid={sparse:true,w,h,minX,minY,maxX,maxY,mode,k};
+    draw();return;
+  }
+  const v=new Float64Array(w*h);
+  const N=stream.D.length;
+  for(let i=0;i<N;i++){
+    if(mode==='pass'&&pass[i]!==k)continue;
+    if(mode==='upto'&&pass[i]>k)continue;
+    v[(stream.Y[i]-minY)*w+(stream.X[i]-minX)]+=stream.D[i];
+  }
+  let mx=0,mn=Infinity;for(const q of v){if(q>mx)mx=q;if(q<mn)mn=q;}
+  grid={sparse:false,v,w,h,minX,minY,max:mx||1,unit:1,mode,k};
+  draw();renderProfile();
+}
+function draw(){
+  if(!grid){g2.fillStyle='#0b0e11';g2.fillRect(0,0,cv.width,cv.height);return;}
+  g2.fillStyle='#0b0e11';g2.fillRect(0,0,cv.width,cv.height);
+  const s=machine,z=view.zoom;
+  const {w,h,minX,minY}=grid;
+  // write-field frame (px 0..xRes)
+  {
+    const x0=sx(-minX,w),x1=sx(s.xRes-minX,w),y0=sy(-minY,h),y1=sy(s.yRes-minY,h);
+    g2.strokeStyle='rgba(55,182,255,.22)';g2.setLineDash([5,5]);
+    g2.strokeRect(x0,y0,x1-x0,y1-y0);g2.setLineDash([]);
+  }
+  const pass=analysis.passOf;
+  if(grid.sparse){
+    const cap=3e5;let c=0,mx=1;
+    for(let i=0;i<stream.D.length;i++)if(stream.D[i]>mx)mx=stream.D[i];
+    g2.globalAlpha=0.85;
+    for(let i=0;i<stream.D.length&&c<cap;i++){
+      if(grid.mode==='pass'&&pass[i]!==grid.k)continue;
+      if(grid.mode==='upto'&&pass[i]>grid.k)continue;
+      const col=cmap(stream.D[i]/mx);
+      g2.fillStyle=`rgb(${col[0]|0},${col[1]|0},${col[2]|0})`;
+      g2.fillRect(sx(stream.X[i]-minX,w),sy(stream.Y[i]-minY,h),Math.max(1,z),Math.max(1,z));
+      c++;
+    }
+    g2.globalAlpha=1;
+    $('readout').textContent=`sparse view (${stream.D.length.toLocaleString()} instr > dense cap) — colored per instruction${stream.D.length>cap?', first ${cap} shown':''}`;
+  }else{
+    g2.imageSmoothingEnabled=false;
+    if(!draw._oc||draw._w!==w||draw._h!==h){draw._oc=document.createElement('canvas');
+      draw._oc.width=w;draw._oc.height=h;draw._og=draw._oc.getContext('2d');draw._w=w;draw._h=h;}
+    const im=draw._og.createImageData(w,h),mx=grid.max;
+    for(let i=0;i<grid.v.length;i++){
+      const o=i*4;
+      if(grid.v[i]<=0){im.data[o]=12;im.data[o+1]=15;im.data[o+2]=19;im.data[o+3]=255;continue;}
+      const c=cmap(grid.v[i]/mx);
+      im.data[o]=c[0];im.data[o+1]=c[1];im.data[o+2]=c[2];im.data[o+3]=255;
+    }
+    draw._og.putImageData(im,0,0);
+    g2.drawImage(draw._oc,sx(0,w),sy(0,h),w*z,h*z);
+  }
+  // scale bar
+  {
+    const umPerPx=s.pixelSize/z;
+    let L=1;while(L/umPerPx<40)L*=10;while(L/umPerPx>240)L/=10;
+    const pxLen=L/umPerPx;
+    g2.fillStyle='#d8e1e8';g2.fillRect(14,cv.height-22,pxLen,3);
+    g2.font='11px sans-serif';
+    g2.fillText(L>=1?`${L} µm`:`${(L*1000).toFixed(0)} nm`,20+pxLen,cv.height-17);
+  }
+}
+function renderProfile(){
+  const pc=$('profcv'),pg=pc.getContext('2d');
+  pg.fillStyle='#0b0e11';pg.fillRect(0,0,pc.width,pc.height);
+  if(!grid||grid.sparse)return;
+  const row=hover?Math.min(grid.h-1,Math.max(0,hover.gy-grid.minY)):grid.h>>1;
+  const v=grid.v,off=row*grid.w,mx=grid.max;
+  pg.beginPath();
+  for(let i=0;i<grid.w;i++){
+    const x=i/Math.max(1,grid.w-1)*pc.width,y=pc.height-2-(v[off+i]/mx)*(pc.height-8);
+    i?pg.lineTo(x,y):pg.moveTo(x,y);
+  }
+  pg.strokeStyle='#37b6ff';pg.stroke();
+  pg.fillStyle='#8fa1b0';pg.font='9px monospace';
+  pg.fillText('depth profile at cursor row',4,10);
+}
+cv.addEventListener('mousemove',e=>{
+  const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+  if(!grid)return;
+  if(panning){view.ox=panning.ox+(e.clientX-panning.x);view.oy=panning.oy+(e.clientY-panning.y);
+    draw();renderProfile();return;}
+  const gx=Math.floor(grid.minX+(mx-view.ox)/view.zoom+grid.w/2);
+  const gy=Math.floor(grid.minY+(my-view.oy)/view.zoom+grid.h/2);
+  hover={gx,gy};
+  const s=machine,[xU,yU]=pxToPos(s,gx,gy);
+  let v='';
+  if(!grid.sparse&&gx>=grid.minX&&gy>=grid.minY&&gx<grid.minX+grid.w&&gy<grid.minY+grid.h){
+    const val=grid.v[(gy-grid.minY)*grid.w+(gx-grid.minX)];
+    v=`  |  ${grid.mode==='pass'?'slice dwell':'depth'}: ${val} steps = ${stepsToUm(s,val).toFixed(4)} µm`;
+  }
+  $('readout').textContent=`px (${gx}, ${gy}) = (${xU.toFixed(2)}, ${yU.toFixed(2)}) µm${v}`;
+  draw();renderProfile();
+});
+let panning=null;
+cv.addEventListener('mousedown',e=>{panning={x:e.clientX,y:e.clientY,ox:view.ox,oy:view.oy};});
+window.addEventListener('mouseup',()=>panning=null);
+cv.addEventListener('wheel',e=>{e.preventDefault();
+  const f=e.deltaY<0?1.15:1/1.15;
+  view.zoom=Math.min(5e4,Math.max(1e-3,view.zoom*f));draw();},{passive:false});
+function fitView(){
+  if(!grid)return;
+  view.zoom=Math.min(cv.width/grid.w,cv.height/grid.h)*0.85;
+  view.ox=cv.width/2;view.oy=cv.height/2;
+  draw();
+}
+$('v_fit').onclick=fitView;
+$('v_save').onclick=()=>{const a=document.createElement('a');a.download=(stream?.name||'view')+'.png';
+  a.href=cv.toDataURL();a.click();};
+$('v_mode').addEventListener('change',sliceChanged);
+$('v_slice').addEventListener('input',sliceChanged);
+function sliceChanged(){
+  const m=$('v_mode').value;
+  $('v_slice').style.display=m==='total'?'none':'';
+  if(m==='total')computeGrid('total',0);
+  else{const k=+$('v_slice').value;
+    $('v_sliceLbl').textContent=`slice ${k+1}/${+$('v_slice').max+1}`;
+    computeGrid(m,k);}
+}
+function showStream(st){
+  if(!analysis)analysis=analyzeStream(st);
+  $('slicectl').style.display='';
+  $('v_slice').max=Math.max(0,analysis.nPass-1);
+  $('v_slice').value=0;$('v_slice').style.display='none';$('v_mode').value='total';
+  sliceChanged();
+  fitView();
+  renderStats();
+}
+const fmtTime=ns=>{const t=ns*1e-9;
+  return `${String(Math.floor(t/3600)).padStart(2,'0')}:${String(Math.floor(t%3600/60)).padStart(2,'0')}:${(t%60).toFixed(3).padStart(6,'0')}`;};
+function renderStats(){
+  if(!stream||!analysis){$('statsbox').style.display='none';return;}
+  const s=machine,a=analysis,st=stream,parts=streamParts(st);
+  const f=(k,v)=>rows.push([k,v]);
+  const rows=[];
+  rows.push(['hdr',`File: ${st.name||'generated'}`]);
+  f('header',`s${st.dacBits}${st.timeRes!==100?`,${st.timeRes}ns`:''} · repetitions ${st.repetitions}`);
+  f('instructions',a.N.toLocaleString()+(parts>1?` (→ ${parts} parts @ ${MAX_ENTRIES.toExponential(0)})`:''));
+  f('unique pixels',a.uniq.toLocaleString());
+  f('slices',a.nPass+(st.layerOf?' (by construction)':' (pass-split heuristic)'));
+  f('total dwell',`${a.total.toLocaleString()} steps · ${fmtTime(a.total*s.timeRes)} @ ${s.timeRes}ns`
+    +(st.waitsNs?` + waits ${st.waitsNs}ns`:''));
+  f('max single dwell',`${a.maxD} steps = ${stepsToUm(s,a.maxD).toFixed(4)} µm`);
+  f('deepest pixel',`${a.deepest} steps = ${stepsToUm(s,a.deepest).toFixed(4)} µm`);
+  f('bbox [px]',`${a.minX}…${a.maxX} × ${a.minY}…${a.maxY}  (${a.maxX-a.minX+1}×${a.maxY-a.minY+1})`);
+  const p=v=>((v-HALF(s))*s.pixelSize).toFixed(2);
+  f('bbox [µm]',`${p(a.minX)}…${p(a.maxX)} × ${p(a.minY)}…${p(a.maxY)}`);
+  f('approx size',(a.N*16.8*1e-6).toFixed(2)+' MB');
+  if(st.commands.length){
+    const c={};for(const q of st.commands)c[q]=(c[q]||0)+1;
+    rows.push(['hdr',`Other commands (${st.commands.length})`]);
+    for(const[k,n]of Object.entries(c).slice(0,50))f(k,n+'×');
+  }
+  if(st.notes&&st.notes.length){rows.push(['hdr','Notes']);for(const n of st.notes.slice(0,25))f(n,'');}
+  let html='<table>';
+  for(const[k,v]of rows)html+=k==='hdr'?`<tr class="hdr"><td colspan="2">${v}</td></tr>`:`<tr><td>${k}</td><td>${v}</td></tr>`;
+  $('statsbox').innerHTML=html+'</table>';$('statsbox').style.display='';
+}
+
+/* ---------- open / drop ---------- */
+$('v_file').addEventListener('change',async e=>{const f=e.target.files[0];if(f)await openFile(f);});
+window.addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drop');});
+window.addEventListener('dragleave',()=>document.body.classList.remove('drop'));
+window.addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drop');
+  const f=e.dataTransfer.files[0];if(f)openFile(f);});
+async function openFile(f){
+  const nm=f.name.toLowerCase();
+  if(nm.endsWith('.stl')){
+    await loadMesh(f);
+    document.querySelector('#maintabs button[data-tab=gen]').click();
+    document.querySelector('#gentabs button[data-g=stl]').click();
+    return;}
+  if(nm.match(/\.(png|jpg|jpeg|gif|webp|bmp)$/)){
+    const url=URL.createObjectURL(f);const im=new Image();await new Promise(r=>im.onload=r);
+    URL.revokeObjectURL(url);imgSrc=im;imgInv=false;
+    $('i_info').textContent=`${f.name} — ${im.naturalWidth}×${im.naturalHeight}px`;imgThumb();
+    document.querySelector('#maintabs button[data-tab=gen]').click();
+    document.querySelector('#gentabs button[data-g=image]').click();
+    return;}
+  try{
+    stream=parseStream(await f.text(),f.name);
+    analysis=analyzeStream(stream);
+    document.querySelector('#maintabs button[data-tab=view]').click();
+    showStream(stream);
+    $('v_dl').style.display='';
+  }catch(e){
+    $('statsbox').style.display='';
+    $('statsbox').innerHTML=`<table><tr><td style="color:var(--er)">⚠ ${e.message}</td></tr></table>`;}
+}
+$('v_dl').onclick=async()=>{
+  if(!stream)return;
+  const parts=streamParts(stream);
+  for(let p=0;p<parts;p++){
+    const a=document.createElement('a');
+    a.download=(stream.name||'stream')+(parts>1?`_part${p}`:'')+'.str';
+    a.href=URL.createObjectURL(new Blob([streamTextPart(stream,p)],{type:'text/plain'}));
+    a.click();await new Promise(r=>setTimeout(r,250));
+  }
+};
+updMachine();
+resize();
+</script>
+</body>
+</html>
