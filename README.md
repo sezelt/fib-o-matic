@@ -110,4 +110,11 @@ and sliders, ~2021+. Works offline and from `file://`.
 - Depth resolution per dwell step is shown in the setup panel; if your layer/depths
   fall below one step, generation refuses with an explanatory hint.
 
+## License
+
+FIB-o-matic (this repository's code) is MIT-licensed — see `LICENSE`.
+It is based on pyMPSG (© 2025 René Vollmer, Apache License 2.0 — full text in
+`LICENSE-APACHE-2.0.txt`); no pyMPSG source code is included, but the
+attribution/license notice travels in the header of `index.html`.
+
 *Made by Steve Zeltmann — [sezeltmann.com](https://sezeltmann.com)*
