@@ -1051,6 +1051,19 @@ function computeGrid(mode,k){
     }
   }
   grid={sparse:!dense,v,pts,w,h,minX,minY,max:mx,cellPx:analysis.cellPx||1,mode,k};
+  if(!dense){                                 // row index so the profile strip works in point-cloud view
+    grid.rowPts=new Map();                    // stream y -> flat [x,v,x,v,...] sorted by x
+    for(const [pk,val] of pts){
+      const x=(pk/DAC_MAX)|0,y=pk%DAC_MAX;
+      let a=grid.rowPts.get(y);if(!a)grid.rowPts.set(y,a=[]);
+      a.push(x,val);
+    }
+    for(const a of grid.rowPts.values()){
+      const pairs=[];for(let i=0;i<a.length;i+=2)pairs.push([a[i],a[i+1]]);
+      pairs.sort((q,r)=>q[0]-r[0]);
+      for(let i=0,q=0;i<a.length;i+=2,q++){a[i]=pairs[q][0];a[i+1]=pairs[q][1];}
+    }
+  }
   draw();renderProfile();
 }
 function draw(){
@@ -1172,19 +1185,38 @@ function drawBeam(){
   $('a_info').textContent=`instr ${i.toLocaleString()}/${N.toLocaleString()} · slice ${pass[i]+1}/${analysis.nPass} · dwell ${stream.D[i]} steps`;
 }
 function renderProfile(){
-  const pc=$('profcv'),pg=pc.getContext('2d');
-  pg.fillStyle='#0b0e11';pg.fillRect(0,0,pc.width,pc.height);
-  if(!grid||grid.sparse)return;
-  const row=hover?Math.min(grid.h-1,Math.max(0,hover.gy-grid.minY)):grid.h>>1;
-  const v=grid.v,off=row*grid.w,mx=grid.max;
-  pg.beginPath();
-  for(let i=0;i<grid.w;i++){
-    const x=i/Math.max(1,grid.w-1)*pc.width,y=pc.height-2-(v[off+i]/mx)*(pc.height-8);
-    i?pg.lineTo(x,y):pg.moveTo(x,y);
+  const pc=$('profcv'),pg=pc.getContext('2d'),W=pc.width,H=pc.height;
+  pg.fillStyle='#0b0e11';pg.fillRect(0,0,W,H);
+  if(!grid)return;
+  const yStream=hover?hover.gy:grid.minY+(grid.h>>1);
+  const bins=new Float64Array(W);
+  let empty=false;
+  if(grid.sparse){
+    const a=grid.rowPts&&grid.rowPts.get(yStream);
+    if(!a)empty=true;
+    else for(let i=0;i<a.length;i+=2){
+      const t=(a[i]-grid.minX)/Math.max(1,grid.w-1);
+      const b=Math.min(W-1,Math.max(0,Math.round(t*(W-1))));
+      if(a[i+1]>bins[b])bins[b]=a[i+1];
+    }
+  }else{
+    const row=Math.min(grid.h-1,Math.max(0,yStream-grid.minY)),off=row*grid.w;
+    for(let i=0;i<grid.w;i++){
+      const b=Math.min(W-1,Math.max(0,Math.round(i/Math.max(1,grid.w-1)*(W-1))));
+      if(grid.v[off+i]>bins[b])bins[b]=grid.v[off+i];
+    }
   }
-  pg.strokeStyle='#37b6ff';pg.stroke();
+  const mx=grid.max;
+  pg.beginPath();
+  for(let i=0;i<W;i++){
+    const y=H-2-(bins[i]/mx)*(H-8);
+    i?pg.lineTo(i,y):pg.moveTo(i,y);
+  }
+  pg.strokeStyle=empty?'#3a4550':'#37b6ff';pg.stroke();
+  if(empty){pg.fillStyle='#5c6b78';pg.font='9px monospace';
+    pg.fillText(`no pattern pixels on row y=${yStream}`,4,26);}
   pg.fillStyle='#8fa1b0';pg.font='9px monospace';
-  pg.fillText('depth profile at cursor row',4,10);
+  pg.fillText(`depth profile — row y=${yStream}${hover?' (cursor)':' (center)'}`,4,10);
 }
 cv.addEventListener('mousemove',e=>{
   const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
