@@ -174,18 +174,21 @@ img.thumb{width:100%;image-rendering:pixelated;border:1px solid var(--ln);border
     <legend>3D object (.stl) → 2.5D slice stack</legend>
     <input type="file" id="o_file" accept=".stl">
     <div class="row">
-      <div><label>Model scale — 1 STL unit equals</label>
+      <div><label>Model scale preset</label>
         <select id="o_units">
           <option value="1" selected>µm (1:1)</option>
           <option value="1000">mm → µm (×1000)</option>
           <option value="0.001">nm → µm (×0.001)</option>
           <option value="25.4">mil → µm</option>
           <option value="25400">inch → µm</option>
+          <option value="custom">custom…</option>
         </select></div>
+      <div><label>Scale factor → µm</label><input type="number" step="any" id="o_scale" value="1"></div>
     </div>
     <div class="hint">The mesh is sliced horizontally into layers and emitted as one pass per slice. Overhangs flatten:
       every solid slab along the beam axis in a column gets milled.</div>
     <div class="fileinfo" id="o_info">No STL loaded.</div>
+    <div class="derived" id="o_dims"></div>
   </fieldset>
 
   <fieldset>
@@ -708,6 +711,7 @@ function updMachine(){
 depth res   ${(stepsToUm(s,1)*1e3).toFixed(1)} nm      reps   ${s.repetitions} @ ${s.timeRes} ns
 rate        ${(1e3/s.depthToTime).toFixed(3)} µm/s @ ${s.I_B} nA   (max layer ${stepsToUm(s,s.max_dwelltime).toFixed(1)} µm)`;
   if(stream)renderStats();
+  updateODims();
 }
 ['m_IB','m_mu','m_ds','m_zoom','m_tf','m_bits','m_tr'].forEach(id=>$(id).addEventListener('change',updMachine));
 $('m_pre').addEventListener('change',e=>{
@@ -796,10 +800,32 @@ function imgThumb(){$('i_loV').textContent=$('i_lo').value;$('i_hiV').textConten
 
 /* ---------- STL panel ---------- */
 let mesh=null;
+const stlFactor=()=>{const v=+($('o_scale').value);return v>0?v:1;};
+const fmtUm=v=>v>=100?v.toFixed(0):v>=1?v.toFixed(2):v>=0.001?v.toFixed(3):v.toExponential(1);
+function updateODims(){
+  if(!mesh){$('o_dims').textContent='';return;}
+  const k=stlFactor(),s=machine;
+  const dx=(mesh.xmax-mesh.xmin)*k,dy=(mesh.ymax-mesh.ymin)*k,dz=(mesh.zmax-mesh.zmin)*k;
+  const effDz=+($('g_dz').value)||0.05;
+  const status=(dx>s.maxWidth||dy>s.maxHeight)?'⚠ exceeds write field — lower the factor or the zoom'
+    :Math.max(dx,dy)<20*s.pixelSize?'⚠ tiny — under 20 DAC pixels wide, raise the factor'
+    :'✓ fits the write field';
+  $('o_dims').textContent=
+`after ×${k.toExponential(3)}: ${fmtUm(dx)} × ${fmtUm(dy)} × ${fmtUm(dz)} µm
+= ${(dx/s.pixelSize)|0} × ${(dy/s.pixelSize)|0} DAC px · ${Math.max(1,Math.ceil(dz/effDz))} slices @ ${effDz} µm
+field ${s.maxWidth.toFixed(1)} × ${s.maxHeight.toFixed(1)} µm @ zoom ${s.zoom} — ${status}`;
+}
+$('o_units').addEventListener('change',()=>{
+  if($('o_units').value!=='custom')$('o_scale').value=$('o_units').value;
+  updateODims();
+});
+$('o_scale').addEventListener('input',updateODims);
+$('g_dz').addEventListener('input',updateODims);
 async function loadMesh(f){
   try{mesh=parseSTL(await f.arrayBuffer());
-    $('o_info').textContent=`${f.name}: ${mesh.n} tris · bbox ${(mesh.xmax-mesh.xmin).toFixed(1)}×${(mesh.ymax-mesh.ymin).toFixed(1)}×${(mesh.zmax-mesh.zmin).toFixed(2)} µm`;
-  }catch(err){mesh=null;$('o_info').textContent='⚠ '+err.message;}
+    $('o_info').textContent=`${f.name}: ${mesh.n} triangles · raw bbox ${(mesh.xmax-mesh.xmin).toPrecision(4)} × ${(mesh.ymax-mesh.ymin).toPrecision(4)} × ${(mesh.zmax-mesh.zmin).toPrecision(4)} units`;
+    updateODims();
+  }catch(err){mesh=null;$('o_dims').textContent='';$('o_info').textContent='⚠ '+err.message;}
 }
 $('o_file').addEventListener('change',e=>{const f=e.target.files[0];if(f)loadMesh(f);});
 
@@ -831,7 +857,7 @@ $('g_go').addEventListener('click',()=>{
       const r=buildImageDM(s);dm=r.dm;
     }else{
       if(!mesh)throw new Error('load an STL first — use the file picker in the 3D (STL) section, or drag a .stl onto the window');
-      const r=buildSTLDM(s,scaleMesh(mesh,+$('o_units').value),dz);
+      const r=buildSTLDM(s,scaleMesh(mesh,stlFactor()),dz);
       dm=r.dm;perLayer=r.perLayer;nL=r.nLayers;
     }
     if(perLayer==null){const pl=perLayerFromDM(dm,layerSteps);perLayer=pl.perLayer;nL=pl.nLayers;}
